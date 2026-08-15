@@ -1,0 +1,36 @@
+# Python and local environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.env
+.env.*
+
+# Local outputs and test materials
+mineru-live-test/
+output/
+tmp/
+解析结果/
+案件项目/
+案例/
+/本地客户案件材料/
+
+# Source documents and generated packages
+*.pdf
+*.docx
+*.zip
+*.rar
+
+# Secrets and local credentials
+*token*
+*secret*
+credentials.json
+*.pem
+*.key
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

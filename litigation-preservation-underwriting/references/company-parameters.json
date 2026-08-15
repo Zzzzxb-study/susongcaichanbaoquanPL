@@ -1,0 +1,28 @@
+{
+  "as_of": "2026-08-10",
+  "currency": "CNY",
+  "excess_preservation_tolerance": {
+    "max_ratio_of_requested_amount": 0.05,
+    "max_absolute_amount": 500000,
+    "logic": "AND",
+    "boundary_inclusive": true
+  },
+  "company_business_policy_2026": {
+    "source": "《诉讼财产保全责任保险核保指引.docx》第十九章",
+    "cautious_amount_threshold": 50000000,
+    "restricted_amount_threshold": 100000000,
+    "treaty_capacity_per_risk": 80000000,
+    "retention_ratio": 0.5,
+    "cession_ratio": 0.5,
+    "cession_cap": 40000000,
+    "construction_capacity": 35000000,
+    "outside_treaty_business_cap": 5000000
+  },
+  "notes": [
+    "疑似超额同时不超过请求保全金额的5%且绝对额不超过50万元时，作为监控提醒并允许继续案件审核。",
+    "疑似超额超过任一阈值时，须在承保前缩减或形成可验证纠正；申请人拒不纠正时触发否决。",
+    "本Skill不预测保险人被诉概率、律师服务费、赔款或期望理赔成本。",
+    "我司业务分类和合约适用须作为独立维度输出，不得替代案件风险结论。",
+    "合约适用判断依据核保指引摘要，不等同于再保合约原文、批单或实际分保确认。"
+  ]
+}

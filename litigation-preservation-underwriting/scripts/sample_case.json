@@ -1,0 +1,109 @@
+{
+  "case_id": "demo-sales-contract-001",
+  "stage": "litigation",
+  "document_ingestion": {
+    "status": "PASS",
+    "api_mode": "mineru_precision_v4",
+    "documents": [
+      {
+        "document_id": "001-起诉状-a1b2c3d4",
+        "source_name": "起诉状.pdf",
+        "sha256": "a1b2c3d4-example-replace-with-real-sha256",
+        "state": "done",
+        "qa": {
+          "status": "PASS",
+          "expected_page_count": 8,
+          "parsed_page_count": 8
+        }
+      }
+    ],
+    "critical_field_verifications": [
+      {
+        "field": "preservation.requested_amount",
+        "document_id": "001-起诉状-a1b2c3d4",
+        "page": 3,
+        "verification_status": "verified_against_original"
+      }
+    ]
+  },
+  "cause_of_action": {
+    "raw_text": "买卖合同纠纷",
+    "standard_name": "买卖合同纠纷",
+    "coa_id": "COA-088",
+    "source_evidence": [
+      "起诉状首页",
+      "诉讼请求及事实与理由"
+    ]
+  },
+  "base_dispute": {
+    "type": "sales_contract",
+    "claim_amount": 12000000,
+    "evidence_strength": "strong",
+    "standing": "clear",
+    "jurisdiction": "clear",
+    "limitation": "in_time",
+    "adverse_facts_disclosed": true
+  },
+  "preservation": {
+    "requested_amount": 12000000,
+    "necessity_evidence": "moderate",
+    "estimated_duration_months": 18,
+    "objects": [
+      {
+        "type": "bank_account",
+        "ownership": "defendant",
+        "special_account": false,
+        "basic_operating_account": false,
+        "all_accounts_requested": false,
+        "estimated_value": 12000000
+      }
+    ],
+    "amount_exceeds_claim": false,
+    "asset_indivisible": false,
+    "replacement_security_offered": false,
+    "replacement_unreasonably_refused": false,
+    "disguised_conduct_preservation": false
+  },
+  "wrongful_preservation_checks": {
+    "amount_scope": {
+      "net_supportable_amount": 12000000,
+      "calculation_verified": true,
+      "correction_status": "not_needed"
+    },
+    "underlying_outcome": {
+      "status": "no_known_adverse_change",
+      "legal_and_evidence_basis_reassessed": true,
+      "preservation_scope_reassessed": true
+    },
+    "object_identity": {
+      "ownership_evidence_complete": true,
+      "actual_object_matches_reviewed_object": true,
+      "confirmed_unrelated_third_party_property": false,
+      "third_party_objection_received": false,
+      "execution_objection_received": false
+    },
+    "release_mitigation": {
+      "trigger_event": "none",
+      "release_application_submitted": null
+    },
+    "conduct_and_disclosure": {
+      "materials_authenticity_verified": true,
+      "material_misrepresentation": false,
+      "collusion_indicator": false,
+      "adverse_facts_disclosed": true
+    },
+    "damage_path_reviewed": true,
+    "damage_channels": [
+      {
+        "type": "funding_interest_or_spread",
+        "evidence_status": "reviewed_qualitatively"
+      }
+    ]
+  },
+  "applicant": {
+    "related_party_transaction": false,
+    "fraud_or_collusion_indicator": false,
+    "prior_preservation_error_claims": 0,
+    "repeat_litigation_pattern": false
+  }
+}

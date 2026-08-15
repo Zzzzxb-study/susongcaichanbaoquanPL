@@ -1,0 +1,316 @@
+#!/usr/bin/env python3
+"""Regression tests for underwriting, company classification, and treaty checks."""
+
+from __future__ import annotations
+
+import copy
+import importlib.util
+import json
+import unittest
+from pathlib import Path
+
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+SKILL_DIR = SCRIPT_DIR.parent
+MODULE_PATH = SCRIPT_DIR / "review_case.py"
+
+SPEC = importlib.util.spec_from_file_location("review_case", MODULE_PATH)
+if SPEC is None or SPEC.loader is None:
+    raise RuntimeError(f"Unable to load {MODULE_PATH}")
+REVIEW_CASE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(REVIEW_CASE)
+
+
+class WrongfulPreservationRiskCheckTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.base_case = json.loads(
+            (SCRIPT_DIR / "sample_case.json").read_text(encoding="utf-8")
+        )
+        cls.parameters = json.loads(
+            (SKILL_DIR / "references" / "company-parameters.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        cls.catalog = REVIEW_CASE.load_cause_catalog(
+            SKILL_DIR / "references" / "general-civil-causes-of-action-2026.md"
+        )
+
+    def review(self, case: dict) -> dict:
+        return REVIEW_CASE.review(case, self.parameters, self.catalog)
+
+    def test_complete_baseline_has_no_automatic_objection(self) -> None:
+        result = self.review(copy.deepcopy(self.base_case))
+        self.assertEqual(result["screening_result"], "NO_AUTOMATIC_OBJECTION")
+        assessment = result["wrongful_preservation_risk_assessment"]
+        self.assertEqual(assessment["amount_scope"]["potential_excess_amount"], 0)
+        company = result["company_business_and_treaty_assessment"]
+        self.assertEqual(company["company_business_category"], "鼓励类")
+        self.assertEqual(company["treaty_status"], "APPLICABLE")
+        self.assertEqual(
+            company["capacity_application"]["indicative_retention_50_percent"],
+            6000000,
+        )
+        self.assertEqual(
+            company["capacity_application"]["indicative_ceded_amount_after_cap"],
+            6000000,
+        )
+
+    def test_case_review_does_not_require_policy_guarantee_or_reinsurance(self) -> None:
+        case = copy.deepcopy(self.base_case)
+        self.assertNotIn("policy", case)
+        self.assertNotIn("insured_amount", case["preservation"])
+        self.assertNotIn("identity_verified", case["applicant"])
+        result = self.review(case)
+        joined_gaps = "\n".join(result["data_gaps"])
+        self.assertNotIn("policy", joined_gaps)
+        self.assertNotIn("保单", joined_gaps)
+        self.assertNotIn("保函", joined_gaps)
+        self.assertNotIn("再保", joined_gaps)
+        self.assertNotIn("retention", result)
+
+    def test_high_amount_does_not_trigger_company_authority_referral(self) -> None:
+        case = copy.deepcopy(self.base_case)
+        case["base_dispute"]["claim_amount"] = 80000000
+        case["preservation"]["requested_amount"] = 80000000
+        case["wrongful_preservation_checks"]["amount_scope"][
+            "net_supportable_amount"
+        ] = 80000000
+        result = self.review(case)
+        self.assertFalse(any("总公司" in item for item in result["referrals"]))
+        self.assertFalse(any("权限" in item for item in result["referrals"]))
+        company = result["company_business_and_treaty_assessment"]
+        self.assertEqual(company["company_business_category"], "谨慎类")
+        self.assertEqual(company["treaty_status"], "APPLICABLE")
+
+    def test_missing_priority_checks_requires_documents(self) -> None:
+        case = copy.deepcopy(self.base_case)
+        del case["wrongful_preservation_checks"]
+        result = self.review(case)
+        self.assertEqual(result["screening_result"], "PENDING_DOCUMENTS")
+        self.assertEqual(
+            result["wrongful_preservation_risk_assessment"]["status"], "MISSING"
+        )
+
+    def test_full_loss_triggers_review_not_automatic_decline(self) -> None:
+        case = copy.deepcopy(self.base_case)
+        case["wrongful_preservation_checks"]["underlying_outcome"][
+            "status"
+        ] = "fully_rejected"
+        result = self.review(case)
+        self.assertEqual(result["screening_result"], "REFER")
+        self.assertFalse(result["hard_stops"])
+        self.assertTrue(any("不自动等于" in item for item in result["warnings"]))
+
+    def test_verified_excess_refused_is_hard_stop(self) -> None:
+        case = copy.deepcopy(self.base_case)
+        amount_scope = case["wrongful_preservation_checks"]["amount_scope"]
+        amount_scope["net_supportable_amount"] = 8000000
+        amount_scope["correction_status"] = "refused"
+        result = self.review(case)
+        self.assertEqual(result["screening_result"], "DECLINE")
+        self.assertTrue(any("超额保全" in item for item in result["hard_stops"]))
+        self.assertEqual(
+            result["wrongful_preservation_risk_assessment"]["amount_scope"][
+                "potential_excess_amount"
+            ],
+            4000000,
+        )
+
+    def test_low_excess_within_both_thresholds_is_monitoring_only(self) -> None:
+        case = copy.deepcopy(self.base_case)
+        amount_scope = case["wrongful_preservation_checks"]["amount_scope"]
+        amount_scope["net_supportable_amount"] = 11500000
+        amount_scope["correction_status"] = "refused"
+        result = self.review(case)
+        assessment = result["wrongful_preservation_risk_assessment"]["amount_scope"]
+        self.assertEqual(result["screening_result"], "NO_AUTOMATIC_OBJECTION")
+        self.assertEqual(assessment["status"], "WITHIN_MONITORING_TOLERANCE")
+        self.assertTrue(assessment["within_monitoring_tolerance"])
+        self.assertEqual(assessment["potential_excess_amount"], 500000)
+        self.assertTrue(any("允许继续审核" in item for item in result["warnings"]))
+        self.assertFalse(result["hard_stops"])
+        self.assertFalse(result["conditions"])
+        company = result["company_business_and_treaty_assessment"]
+        self.assertEqual(company["company_business_category"], "限制类")
+        self.assertEqual(company["treaty_status"], "EXCLUDED")
+
+    def test_one_hundred_million_is_restricted_and_outside_treaty_capacity(self) -> None:
+        case = copy.deepcopy(self.base_case)
+        case["base_dispute"]["claim_amount"] = 100000000
+        case["preservation"]["requested_amount"] = 100000000
+        case["wrongful_preservation_checks"]["amount_scope"][
+            "net_supportable_amount"
+        ] = 100000000
+        result = self.review(case)
+        company = result["company_business_and_treaty_assessment"]
+        self.assertEqual(company["company_business_category"], "限制类")
+        self.assertEqual(company["treaty_status"], "OUTSIDE_CAPACITY")
+        self.assertTrue(company["capacity_application"]["capacity_reasons"])
+
+    def test_unjust_enrichment_conflict_uses_stricter_category(self) -> None:
+        case = copy.deepcopy(self.base_case)
+        case["cause_of_action"].update(
+            {
+                "raw_text": "不当得利纠纷",
+                "standard_name": "不当得利纠纷",
+                "coa_id": "COA-148",
+            }
+        )
+        case["base_dispute"]["type"] = "quasi_contract"
+        result = self.review(case)
+        company = result["company_business_and_treaty_assessment"]
+        self.assertEqual(company["company_business_category"], "谨慎类")
+        self.assertTrue(company["classification_conflicts"])
+        self.assertEqual(
+            [item["category"] for item in company["all_matched_categories"]],
+            ["谨慎类", "鼓励类"],
+        )
+
+    def test_arbitration_is_restricted_and_treaty_excluded(self) -> None:
+        case = copy.deepcopy(self.base_case)
+        case["stage"] = "arbitration"
+        result = self.review(case)
+        company = result["company_business_and_treaty_assessment"]
+        self.assertEqual(company["company_business_category"], "限制类")
+        self.assertEqual(company["treaty_status"], "EXCLUDED")
+
+    def test_nonlisted_equity_as_asset_is_not_itself_treaty_excluded(self) -> None:
+        case = copy.deepcopy(self.base_case)
+        case["preservation"]["objects"] = [
+            {
+                "type": "nonlisted_equity",
+                "ownership": "defendant",
+                "estimated_value": 12000000,
+            }
+        ]
+        result = self.review(case)
+        company = result["company_business_and_treaty_assessment"]
+        self.assertEqual(company["company_business_category"], "鼓励类")
+        self.assertEqual(company["treaty_status"], "APPLICABLE")
+
+    def test_weak_evidence_is_strictly_restricted_without_auto_decline(self) -> None:
+        case = copy.deepcopy(self.base_case)
+        case["base_dispute"]["evidence_strength"] = "weak"
+        result = self.review(case)
+        company = result["company_business_and_treaty_assessment"]
+        self.assertEqual(company["company_business_category"], "严格限制类")
+        self.assertNotEqual(result["screening_result"], "DECLINE")
+
+    def test_construction_over_35m_is_restricted_and_outside_capacity(self) -> None:
+        case = copy.deepcopy(self.base_case)
+        case["cause_of_action"].update(
+            {
+                "raw_text": "建设工程施工合同纠纷",
+                "standard_name": "建设工程施工合同纠纷",
+                "coa_id": "COA-120-03",
+            }
+        )
+        case["base_dispute"].update(
+            {"type": "construction_contract", "claim_amount": 36000000}
+        )
+        case["preservation"]["requested_amount"] = 36000000
+        case["wrongful_preservation_checks"]["amount_scope"][
+            "net_supportable_amount"
+        ] = 36000000
+        result = self.review(case)
+        company = result["company_business_and_treaty_assessment"]
+        self.assertEqual(company["company_business_category"], "限制类")
+        self.assertEqual(company["treaty_status"], "OUTSIDE_CAPACITY")
+
+    def test_explicit_treaty_exposure_amount_controls_capacity(self) -> None:
+        case = copy.deepcopy(self.base_case)
+        case["company_classification_inputs"] = {
+            "treaty_exposure_amount": 90000000
+        }
+        result = self.review(case)
+        company = result["company_business_and_treaty_assessment"]
+        self.assertEqual(company["company_business_category"], "鼓励类")
+        self.assertEqual(company["treaty_status"], "OUTSIDE_CAPACITY")
+        self.assertEqual(
+            company["capacity_application"]["exposure_amount_basis"],
+            "company_classification_inputs.treaty_exposure_amount",
+        )
+
+    def test_unverified_net_amount_keeps_treaty_pending(self) -> None:
+        case = copy.deepcopy(self.base_case)
+        amount_scope = case["wrongful_preservation_checks"]["amount_scope"]
+        amount_scope["net_supportable_amount"] = None
+        amount_scope["calculation_verified"] = False
+        result = self.review(case)
+        company = result["company_business_and_treaty_assessment"]
+        self.assertEqual(company["treaty_status"], "PENDING_INFORMATION")
+        self.assertTrue(any("超额保全核验" in reason for reason in company["treaty_reasons"]))
+
+    def test_exact_five_percent_and_500k_boundary_is_inclusive(self) -> None:
+        case = copy.deepcopy(self.base_case)
+        case["base_dispute"]["claim_amount"] = 10000000
+        case["preservation"]["requested_amount"] = 10000000
+        amount_scope = case["wrongful_preservation_checks"]["amount_scope"]
+        amount_scope["net_supportable_amount"] = 9500000
+        amount_scope["correction_status"] = "pending"
+        result = self.review(case)
+        assessment = result["wrongful_preservation_risk_assessment"]["amount_scope"]
+        self.assertEqual(assessment["excess_ratio_of_requested_amount"], 0.05)
+        self.assertTrue(assessment["within_monitoring_tolerance"])
+        self.assertEqual(assessment["threshold_breaches"], [])
+
+    def test_exceeding_ratio_threshold_requires_correction(self) -> None:
+        case = copy.deepcopy(self.base_case)
+        case["base_dispute"]["claim_amount"] = 1000000
+        case["preservation"]["requested_amount"] = 1000000
+        amount_scope = case["wrongful_preservation_checks"]["amount_scope"]
+        amount_scope["net_supportable_amount"] = 949999
+        amount_scope["correction_status"] = "pending"
+        result = self.review(case)
+        assessment = result["wrongful_preservation_risk_assessment"]["amount_scope"]
+        self.assertEqual(result["screening_result"], "CONDITIONAL")
+        self.assertEqual(assessment["threshold_breaches"], ["ratio"])
+        self.assertTrue(result["conditions"])
+
+    def test_exceeding_absolute_threshold_requires_correction(self) -> None:
+        case = copy.deepcopy(self.base_case)
+        case["base_dispute"]["claim_amount"] = 20000000
+        case["preservation"]["requested_amount"] = 20000000
+        amount_scope = case["wrongful_preservation_checks"]["amount_scope"]
+        amount_scope["net_supportable_amount"] = 19400000
+        amount_scope["correction_status"] = "pending"
+        result = self.review(case)
+        assessment = result["wrongful_preservation_risk_assessment"]["amount_scope"]
+        self.assertEqual(result["screening_result"], "CONDITIONAL")
+        self.assertEqual(assessment["threshold_breaches"], ["absolute_amount"])
+
+    def test_cost_estimation_is_not_part_of_input_or_output(self) -> None:
+        case = copy.deepcopy(self.base_case)
+        self.assertNotIn("cost_model", case)
+        result = self.review(case)
+        self.assertNotIn("cost_model", result)
+        self.assertNotIn("total_input_estimated_damage", result["wrongful_preservation_risk_assessment"])
+
+    def test_release_trigger_without_application_is_hard_stop(self) -> None:
+        case = copy.deepcopy(self.base_case)
+        release = case["wrongful_preservation_checks"]["release_mitigation"]
+        release.update(
+            {
+                "trigger_event": "effective_judgment_rejected_claim",
+                "trigger_date": "2026-07-01",
+                "known_date": "2026-07-02",
+                "release_application_submitted": False,
+            }
+        )
+        result = self.review(case)
+        self.assertEqual(result["screening_result"], "DECLINE")
+        self.assertTrue(any("未及时申请解除" in item for item in result["hard_stops"]))
+
+    def test_third_party_objection_requires_referral(self) -> None:
+        case = copy.deepcopy(self.base_case)
+        case["wrongful_preservation_checks"]["object_identity"][
+            "third_party_objection_received"
+        ] = True
+        result = self.review(case)
+        self.assertEqual(result["screening_result"], "REFER")
+        self.assertFalse(result["hard_stops"])
+
+
+if __name__ == "__main__":
+    unittest.main()

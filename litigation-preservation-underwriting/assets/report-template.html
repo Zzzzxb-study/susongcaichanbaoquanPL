@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>诉讼财产保全责任保险案件审核报告</title>
+  <style>
+    :root {
+      --ink: #18212f;
+      --muted: #657184;
+      --line: #d8dee8;
+      --paper: #fff;
+      --canvas: #eef2f7;
+      --brand: #173e70;
+      --decline: #a12828;
+      --condition: #9a5a08;
+      --notice: #23648c;
+      --verified: #1f6b47;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--canvas);
+      font: 14px/1.65 "Microsoft YaHei", "PingFang SC", sans-serif;
+    }
+    main {
+      width: min(1080px, calc(100% - 32px));
+      margin: 28px auto;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      box-shadow: 0 12px 36px rgba(24, 33, 47, .08);
+    }
+    header { padding: 32px 40px; color: #fff; background: var(--brand); }
+    header h1 { margin: 0 0 6px; font-size: 26px; }
+    header p { margin: 0; opacity: .8; }
+    section { padding: 28px 40px; border-top: 1px solid var(--line); }
+    h2 { margin: 0 0 18px; font-size: 19px; color: var(--brand); }
+    h3 { margin: 20px 0 10px; font-size: 16px; }
+    .summary-grid, .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .card { padding: 16px; border: 1px solid var(--line); border-radius: 8px; }
+    .label { color: var(--muted); font-size: 12px; }
+    .value { margin-top: 4px; font-size: 17px; font-weight: 700; }
+    .reason { margin-top: 14px; padding: 14px 16px; background: #f5f7fa; border-left: 4px solid var(--brand); }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 11px 12px; border: 1px solid var(--line); vertical-align: top; text-align: left; }
+    th { background: #f5f7fa; }
+    .tag { display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .deny { color: #fff; background: var(--decline); }
+    .condition { color: #fff; background: var(--condition); }
+    .notice { color: #fff; background: var(--notice); }
+    .fact { color: var(--verified); border: 1px solid currentColor; }
+    .pending { color: var(--condition); border: 1px solid currentColor; }
+    .judgment { color: var(--muted); border: 1px solid currentColor; }
+    .placeholder { color: #7a8493; white-space: pre-wrap; }
+    footer { padding: 20px 40px; color: var(--muted); border-top: 1px solid var(--line); font-size: 12px; }
+    @media (max-width: 760px) {
+      .summary-grid, .metric-grid { grid-template-columns: 1fr; }
+      section, header { padding: 24px; }
+    }
+    @page { size: A4; margin: 12mm 10mm 14mm; }
+    @media print {
+      html, body {
+        background: #fff;
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+      }
+      body { font-size: 11px; line-height: 1.55; }
+      main { width: 100%; margin: 0; border: 0; box-shadow: none; }
+      header { padding: 18px 22px; }
+      header h1 { font-size: 22px; }
+      section { padding: 16px 22px; break-inside: auto; }
+      footer { padding: 14px 22px; }
+      thead { display: table-header-group; }
+      tfoot { display: table-footer-group; }
+      h2, h3 { break-after: avoid; page-break-after: avoid; }
+      tr, .card, .reason { break-inside: avoid; page-break-inside: avoid; }
+      table { break-inside: auto; table-layout: fixed; }
+      th, td { padding: 6px 7px; overflow-wrap: anywhere; word-break: break-word; }
+      a, code, .placeholder { overflow-wrap: anywhere; word-break: break-word; }
+    }
+  </style>
+</head>
+<body>
+  <!-- 将双花括号占位符替换为审核结果；不得要求尚未出具的保单或保函，合约适用仅按核保指引摘要判断。 -->
+  <main>
+    <header>
+      <h1>诉讼财产保全责任保险案件审核报告</h1>
+      <p>案件编号：{{CASE_ID}}　生成时间：{{GENERATED_AT}}　证据截止：{{EVIDENCE_CUTOFF}}</p>
+    </header>
+
+    <section aria-labelledby="layer-1">
+      <h2 id="layer-1">第一层｜结论摘要</h2>
+      <div class="summary-grid">
+        <div class="card"><div class="label">最终建议</div><div class="value">{{FINAL_RECOMMENDATION}}</div></div>
+        <div class="card"><div class="label">我司业务分类</div><div class="value">{{COMPANY_BUSINESS_CATEGORY}}</div></div>
+        <div class="card"><div class="label">合约适用</div><div class="value">{{TREATY_STATUS}}</div></div>
+        <div class="card"><div class="label">案由判断</div><div class="value">{{CAUSE_OF_ACTION}}</div></div>
+        <div class="card"><div class="label">材料完整度</div><div class="value">{{MATERIAL_COMPLETENESS}}</div></div>
+      </div>
+      <div class="reason"><strong>核心理由：</strong>{{CORE_REASON}}</div>
+      <p><span class="tag notice">提示</span>“专项案件复核”仅为中间处理状态，完成复核后须回到补件后审、拒保、条件承保或承保之一。</p>
+    </section>
+
+    <section aria-labelledby="layer-2">
+      <h2 id="layer-2">第二层｜核心发现</h2>
+      <table>
+        <thead><tr><th>等级</th><th>事实状态</th><th>发现</th><th>依据</th><th>处理</th></tr></thead>
+        <tbody>
+          {{CORE_FINDINGS_ROWS}}
+        </tbody>
+      </table>
+      <p class="placeholder">等级标签仅使用：[否决] [条件] [提示]；事实标签仅使用：[已证实] [材料显示] [待核实] [经验判断]。</p>
+    </section>
+
+    <section aria-labelledby="layer-3">
+      <h2 id="layer-3">第三层｜支撑明细</h2>
+      <h3>1. 材料解析与证据定位</h3><div class="placeholder">{{OCR_AND_CITATIONS}}</div>
+      <h3>2. 案由判断</h3><div class="placeholder">{{CAUSE_ANALYSIS}}</div>
+      <h3>3. 我司业务分类及判断缘由</h3><div class="placeholder">{{COMPANY_CLASSIFICATION_REASONING}}</div>
+      <h3>4. 2026年度合约适用情况</h3><div class="placeholder">{{TREATY_APPLICABILITY}}</div>
+      <h3>5. 材料完整性与待核实事项</h3><div class="placeholder">{{MATERIAL_GAPS}}</div>
+      <h3>6. 基础诉讼胜诉基础</h3><div class="placeholder">{{MERITS_ANALYSIS}}</div>
+      <h3>7. 保全错误四项专项核实</h3><div class="placeholder">{{WRONGFUL_PRESERVATION_CHECKS}}</div>
+      <h3>8. 保全对象、必要性与损失严重度</h3><div class="placeholder">{{PRESERVATION_AND_SEVERITY}}</div>
+      <h3>9. 被诉与损失路径（定性）</h3><div class="placeholder">{{LITIGATION_AND_LOSS_PATHS}}</div>
+      <h3>10. 风险缓释条件或拒保理由</h3><div class="placeholder">{{MITIGATION_OR_DECLINE_REASON}}</div>
+      <h3>11. 未证实信息与经验判断</h3><div class="placeholder">{{UNVERIFIED_AND_JUDGMENTS}}</div>
+    </section>
+
+    <footer>
+      本报告服务于案件风险审核；业务分类与合约适用依据我司核保指引摘要，不替代人工法律判断、公司权限审批、再保合约原文解释或实际分保确认。
+    </footer>
+  </main>
+</body>
+</html>

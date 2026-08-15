@@ -1,0 +1,4 @@
+interface:
+  display_name: "诉讼财产保全责任险审核"
+  short_description: "独立建案、审核，输出HTML/PDF并跟踪台账"
+  default_prompt: "使用 $litigation-preservation-underwriting 为案件分配不可变案件ID并建立独立项目，登记跟踪台账，优先通过MinerU解析PDF或图片并检查OCR质量，判断标准案由，标记我司业务分类和合约适用，审核错误保全风险；按case-meta.json登记信息生成同版本Markdown、HTML和经验证PDF分层报告。补件、复审和归档时更新项目版本及台账，如已配置OpenClaw飞书工具、lark-cli或OpenAPI MCP，则按幂等和回读规则同步飞书多维表格。"
