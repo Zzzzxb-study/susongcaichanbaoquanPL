@@ -15,6 +15,12 @@ tmp/
 案件项目/
 案例/
 /本地客户案件材料/
+/* 保全/
+/案件项目/
+/案例/
+/output/
+/tmp/
+/mineru-live-test/
 
 # Source documents and generated packages
 *.pdf

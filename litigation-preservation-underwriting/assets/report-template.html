@@ -96,14 +96,20 @@
     <section aria-labelledby="layer-1">
       <h2 id="layer-1">第一层｜结论摘要</h2>
       <div class="summary-grid">
-        <div class="card"><div class="label">最终建议</div><div class="value">{{FINAL_RECOMMENDATION}}</div></div>
+        <div class="card"><div class="label">主筛查结论</div><div class="value">{{SCREENING_RESULT}}</div></div>
+        <div class="card"><div class="label">最终建议就绪</div><div class="value">{{FINAL_RECOMMENDATION_READY}}</div></div>
+        <div class="card"><div class="label">专项复核路径</div><div class="value">{{REVIEW_ROUTE}}</div></div>
+        <div class="card"><div class="label">证据状态</div><div class="value">{{EVIDENCE_STATUS}}</div></div>
+        <div class="card"><div class="label">法律风险等级</div><div class="value">{{LEGAL_RISK_LEVEL}}</div></div>
+        <div class="card"><div class="label">内部产品范围</div><div class="value">{{PRODUCT_SCOPE_STATUS}}</div></div>
         <div class="card"><div class="label">我司业务分类</div><div class="value">{{COMPANY_BUSINESS_CATEGORY}}</div></div>
-        <div class="card"><div class="label">合约适用</div><div class="value">{{TREATY_STATUS}}</div></div>
+        <div class="card"><div class="label">合约范围</div><div class="value">{{TREATY_SCOPE_STATUS}}</div></div>
+        <div class="card"><div class="label">容量状态</div><div class="value">{{CAPACITY_STATUS}}</div></div>
         <div class="card"><div class="label">案由判断</div><div class="value">{{CAUSE_OF_ACTION}}</div></div>
         <div class="card"><div class="label">材料完整度</div><div class="value">{{MATERIAL_COMPLETENESS}}</div></div>
       </div>
       <div class="reason"><strong>核心理由：</strong>{{CORE_REASON}}</div>
-      <p><span class="tag notice">提示</span>“专项案件复核”仅为中间处理状态，完成复核后须回到补件后审、拒保、条件承保或承保之一。</p>
+      <p><span class="tag notice">提示</span>专项复核路径、证据状态、产品范围、业务分类、合约范围和容量状态均为独立维度，不得互相替代主筛查结论。</p>
     </section>
 
     <section aria-labelledby="layer-2">
@@ -121,15 +127,20 @@
       <h2 id="layer-3">第三层｜支撑明细</h2>
       <h3>1. 材料解析与证据定位</h3><div class="placeholder">{{OCR_AND_CITATIONS}}</div>
       <h3>2. 案由判断</h3><div class="placeholder">{{CAUSE_ANALYSIS}}</div>
-      <h3>3. 我司业务分类及判断缘由</h3><div class="placeholder">{{COMPANY_CLASSIFICATION_REASONING}}</div>
-      <h3>4. 2026年度合约适用情况</h3><div class="placeholder">{{TREATY_APPLICABILITY}}</div>
-      <h3>5. 材料完整性与待核实事项</h3><div class="placeholder">{{MATERIAL_GAPS}}</div>
-      <h3>6. 基础诉讼胜诉基础</h3><div class="placeholder">{{MERITS_ANALYSIS}}</div>
-      <h3>7. 保全错误四项专项核实</h3><div class="placeholder">{{WRONGFUL_PRESERVATION_CHECKS}}</div>
-      <h3>8. 保全对象、必要性与损失严重度</h3><div class="placeholder">{{PRESERVATION_AND_SEVERITY}}</div>
-      <h3>9. 被诉与损失路径（定性）</h3><div class="placeholder">{{LITIGATION_AND_LOSS_PATHS}}</div>
-      <h3>10. 风险缓释条件或拒保理由</h3><div class="placeholder">{{MITIGATION_OR_DECLINE_REASON}}</div>
-      <h3>11. 未证实信息与经验判断</h3><div class="placeholder">{{UNVERIFIED_AND_JUDGMENTS}}</div>
+      <h3>3. 内部拟适用产品范围</h3><div class="placeholder">{{PRODUCT_SCOPE_ASSESSMENT}}</div>
+      <h3>4. 我司业务分类及判断缘由</h3><div class="placeholder">{{COMPANY_CLASSIFICATION_REASONING}}</div>
+      <h3>5. 2026年度合约范围与容量</h3><div class="placeholder">{{TREATY_AND_CAPACITY}}</div>
+      <h3>6. 材料完整性与待核实事项</h3><div class="placeholder">{{MATERIAL_GAPS}}</div>
+      <h3>7. 基础诉讼胜诉基础</h3><div class="placeholder">{{MERITS_ANALYSIS}}</div>
+      <h3>8. 保全金额事实表</h3><div class="placeholder">{{AMOUNT_SCOPE_FACTS}}</div>
+      <p class="placeholder">金额部分只显示请求保全金额、审慎可支持债权净额、是否疑似超额、超额金额和超额比例；不显示统一阈值或阈值内外结论。</p>
+      <h3>9. 保全错误四项专项核实</h3><div class="placeholder">{{WRONGFUL_PRESERVATION_CHECKS}}</div>
+      <h3>10. 保全对象、必要性与可纠正状态</h3><div class="placeholder">{{PRESERVATION_AND_CORRECTION}}</div>
+      <h3>11. 解除、变更与减损时间轴</h3><div class="placeholder">{{RELEASE_TIMELINE}}</div>
+      <h3>12. 被诉、抗辩费用触发与赔偿责任路径（定性）</h3><div class="placeholder">{{DEFENCE_AND_INDEMNITY_PATH}}</div>
+      <h3>13. 风险缓释条件或拒保理由</h3><div class="placeholder">{{MITIGATION_OR_DECLINE_REASON}}</div>
+      <h3>14. 证据追溯表</h3><div class="placeholder">{{EVIDENCE_TRACEABILITY}}</div>
+      <h3>15. 未证实信息与经验判断</h3><div class="placeholder">{{UNVERIFIED_AND_JUDGMENTS}}</div>
     </section>
 
     <footer>

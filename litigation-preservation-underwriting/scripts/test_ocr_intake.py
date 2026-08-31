@@ -113,7 +113,11 @@ class OcrIntakeTests(unittest.TestCase):
         warned["document_ingestion"]["status"] = "WARN"
         warned["document_ingestion"]["documents"][0]["qa"]["status"] = "WARN"
         result = review_case.review(warned, parameters, catalog)
-        self.assertEqual(result["screening_result"], "REFER")
+        self.assertEqual(result["screening_result"], "NO_AUTOMATIC_OBJECTION")
+        self.assertEqual(
+            result["decision_dimensions"]["review_route"],
+            "SPECIALIST_REVIEW_REQUIRED",
+        )
         self.assertTrue(any("OCR" in item for item in result["referrals"]))
 
 

@@ -15,12 +15,17 @@ from typing import Any
 SCREENING_CONCLUSIONS = {
     "PENDING_DOCUMENTS": "补件后审",
     "DECLINE": "拒保",
+    "CONDITIONAL": "条件承保",
+    "NO_AUTOMATIC_OBJECTION": "未见自动否决",
+    # 兼容旧版结构化结果
     "CONDITIONAL_ACCEPT": "条件承保",
     "ACCEPT": "承保",
 }
 TREATY_STATUSES = {
     "APPLICABLE": "适用",
     "EXCLUDED": "合约除外",
+    "OUTSIDE_CAPACITY": "超过合约容量",
+    # 兼容旧版结构化结果
     "CAPACITY_EXCEEDED": "超过合约容量",
     "PENDING_INFORMATION": "待核实",
 }
@@ -156,6 +161,8 @@ def build_manifest(project_dir: Path, review_path: Path) -> dict[str, Any]:
     cause = review.get("cause_of_action_assessment") or {}
     ingestion = review.get("document_ingestion_assessment") or {}
     amount_scope = (review.get("wrongful_preservation_risk_assessment") or {}).get("amount_scope") or {}
+    dimensions = review.get("decision_dimensions") or {}
+    product_scope = review.get("product_scope_assessment") or {}
     screening = str(review.get("screening_result") or "")
     conclusion = str(metadata.get("current_underwriting_conclusion") or SCREENING_CONCLUSIONS.get(screening, ""))
     category = str(metadata.get("company_business_category") or assessment.get("company_business_category") or "")
@@ -206,7 +213,14 @@ def build_manifest(project_dir: Path, review_path: Path) -> dict[str, Any]:
             "审慎可支持债权净额": amount_scope.get("net_supportable_amount"),
             "疑似超额金额": potential_excess,
             "超额比例": amount_scope.get("excess_ratio_of_requested_amount"),
-            "双阈值状态": "阈值内监控" if amount_scope.get("within_monitoring_tolerance") is True else ("超过阈值" if amount_scope.get("within_monitoring_tolerance") is False else "未核定"),
+            "是否疑似超额": "是" if amount_scope.get("is_potential_excess") is True else ("否" if amount_scope.get("is_potential_excess") is False else "未核定"),
+            "专项复核路径": dimensions.get("review_route"),
+            "证据状态": dimensions.get("evidence_status"),
+            "法律风险等级": dimensions.get("legal_risk_level"),
+            "最终建议就绪": dimensions.get("final_recommendation_ready"),
+            "内部产品范围": product_scope.get("status"),
+            "合约范围状态": assessment.get("treaty_scope_status"),
+            "容量状态": assessment.get("capacity_status"),
             "一票否决数": len(review.get("hard_stops", [])),
             "资料缺口数": len(review.get("data_gaps", [])),
             "承保条件数": len(review.get("conditions", [])),

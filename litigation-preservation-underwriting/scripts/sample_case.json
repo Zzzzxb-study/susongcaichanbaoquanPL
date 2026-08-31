@@ -1,6 +1,16 @@
 {
   "case_id": "demo-sales-contract-001",
   "stage": "litigation",
+  "product_scope": {
+    "configured": true,
+    "clause_name": "公司内部拟适用诉讼财产保全责任保险条款",
+    "clause_version": "内部配置示例",
+    "preservation_type": "property",
+    "stage_eligible": true,
+    "applicant_eligible": true,
+    "territory_eligible": true,
+    "proposed_limit": 12000000
+  },
   "document_ingestion": {
     "status": "PASS",
     "api_mode": "mineru_precision_v4",
@@ -100,6 +110,18 @@
       }
     ]
   },
+  "company_classification_inputs": {
+    "case_simple_and_evidence_sufficient": true,
+    "treaty_exposure_amount": 12000000
+  },
+  "decision_evidence": [
+    {
+      "finding_id": "BASE-001",
+      "source_file": "起诉状.pdf",
+      "page_or_paragraph": "第3页",
+      "note": "诉讼请求与请求保全金额"
+    }
+  ],
   "applicant": {
     "related_party_transaction": false,
     "fraud_or_collusion_indicator": false,

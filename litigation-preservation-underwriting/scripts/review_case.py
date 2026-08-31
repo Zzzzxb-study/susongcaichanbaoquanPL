@@ -468,6 +468,63 @@ def add_unique(items: list[str], message: str) -> None:
         items.append(message)
 
 
+def assess_product_scope(
+    case: dict[str, Any],
+    hard_stops: list[str],
+    data_gaps: list[str],
+) -> dict[str, Any]:
+    """Check internal proposed product fit without asking for an issued policy or guarantee."""
+    scope = case.get("product_scope")
+    if not isinstance(scope, dict) or scope.get("configured") is not True:
+        add_unique(
+            data_gaps,
+            "缺少公司内部拟适用产品范围配置；该项不要求申请人提供已出具的保单或保函",
+        )
+        return {
+            "status": "PENDING_CONFIGURATION",
+            "decision_effect": "补充内部条款版本、承保阶段、地域及申请人适格范围后判断",
+            "applicant_document_requirement": "不要求申请人提供已出具的保单或保函",
+        }
+
+    failures: list[str] = []
+    if scope.get("preservation_type") not in {"property", "诉讼财产保全"}:
+        failures.append("拟担保事项不是诉讼财产保全")
+    for field, label in {
+        "stage_eligible": "程序阶段不在拟适用产品范围内",
+        "applicant_eligible": "申请人不在拟适用产品范围内",
+        "territory_eligible": "地域不在拟适用产品范围内",
+    }.items():
+        if scope.get(field) is False:
+            failures.append(label)
+        elif scope.get(field) is None:
+            add_unique(data_gaps, f"产品范围缺少{field}确认")
+    if failures:
+        for reason in failures:
+            add_unique(hard_stops, f"拟适用产品范围不匹配：{reason}")
+        status = "OUT_OF_SCOPE"
+    elif any(scope.get(field) is None for field in (
+        "stage_eligible",
+        "applicant_eligible",
+        "territory_eligible",
+    )):
+        status = "PENDING_INFORMATION"
+    else:
+        status = "IN_SCOPE"
+
+    return {
+        "status": status,
+        "clause_name": scope.get("clause_name"),
+        "clause_version": scope.get("clause_version"),
+        "preservation_type": scope.get("preservation_type"),
+        "stage_eligible": scope.get("stage_eligible"),
+        "applicant_eligible": scope.get("applicant_eligible"),
+        "territory_eligible": scope.get("territory_eligible"),
+        "proposed_limit": get_number(scope.get("proposed_limit")),
+        "decision_effect": "产品范围是内部拟适用条款检查，不是对已签发保单或保函的审核",
+        "applicant_document_requirement": "不要求申请人提供已出具的保单或保函",
+    }
+
+
 def assess_company_business_and_treaty(
     case: dict[str, Any],
     cause_assessment: dict[str, Any],
@@ -484,23 +541,53 @@ def assess_company_business_and_treaty(
         inputs = {}
 
     policy = parameters.get("company_business_policy_2026") or {}
-    cautious_threshold = get_number(policy.get("cautious_amount_threshold")) or 50000000.0
-    restricted_threshold = get_number(policy.get("restricted_amount_threshold")) or 100000000.0
-    treaty_capacity = get_number(policy.get("treaty_capacity_per_risk")) or 80000000.0
-    construction_capacity = get_number(policy.get("construction_capacity")) or 35000000.0
-    outside_treaty_cap = get_number(policy.get("outside_treaty_business_cap")) or 5000000.0
+    cautious_threshold = get_number(policy.get("cautious_amount_threshold"))
+    restricted_threshold = get_number(policy.get("restricted_amount_threshold"))
+    treaty_capacity = get_number(policy.get("treaty_capacity_per_risk"))
+    construction_capacity = get_number(policy.get("construction_capacity"))
+    outside_treaty_cap = get_number(policy.get("outside_treaty_business_cap"))
     retention_ratio = get_number(policy.get("retention_ratio"))
     cession_ratio = get_number(policy.get("cession_ratio"))
-    cession_cap = get_number(policy.get("cession_cap")) or 40000000.0
-    retention_ratio = 0.5 if retention_ratio is None else retention_ratio
-    cession_ratio = 0.5 if cession_ratio is None else cession_ratio
+    cession_cap = get_number(policy.get("cession_cap"))
+    parameter_issues = [
+        name
+        for name, value in {
+            "cautious_amount_threshold": cautious_threshold,
+            "restricted_amount_threshold": restricted_threshold,
+            "treaty_capacity_per_risk": treaty_capacity,
+            "construction_capacity": construction_capacity,
+            "outside_treaty_business_cap": outside_treaty_cap,
+            "retention_ratio": retention_ratio,
+            "cession_ratio": cession_ratio,
+            "cession_cap": cession_cap,
+        }.items()
+        if value is None
+    ]
 
-    treaty_exposure_amount = get_number(inputs.get("treaty_exposure_amount"))
-    if treaty_exposure_amount is None:
-        treaty_exposure_amount = requested_amount
-        exposure_amount_basis = "请求保全金额暂作最大保险责任金额的代理值；实际保额不同时须重新计算"
-    else:
+    product_scope = case.get("product_scope") or {}
+    if not isinstance(product_scope, dict):
+        product_scope = {}
+    proposed_limit = get_number(product_scope.get("proposed_limit"))
+    submitted_exposure = get_number(inputs.get("treaty_exposure_amount"))
+    exposure_amount_conflict = (
+        submitted_exposure is not None
+        and proposed_limit is not None
+        and submitted_exposure != proposed_limit
+    )
+    if submitted_exposure is not None:
+        treaty_exposure_amount = submitted_exposure
         exposure_amount_basis = "company_classification_inputs.treaty_exposure_amount"
+        exposure_amount_status = (
+            "CONFLICT" if exposure_amount_conflict else "CONFIRMED_INPUT"
+        )
+    elif proposed_limit is not None:
+        treaty_exposure_amount = proposed_limit
+        exposure_amount_basis = "product_scope.proposed_limit"
+        exposure_amount_status = "CONFIRMED_INPUT"
+    else:
+        treaty_exposure_amount = requested_amount
+        exposure_amount_basis = "请求保全金额暂作最大保险责任金额的代理值；实际责任限额不同时须重新计算"
+        exposure_amount_status = "PROVISIONAL_PROXY"
 
     cause_name = str(cause_assessment.get("standard_name") or "")
     cause_status = str(cause_assessment.get("status") or "")
@@ -518,19 +605,31 @@ def assess_company_business_and_treaty(
     }
     conflicts: list[str] = []
 
-    if cause_name and any(keyword in cause_name for keyword in ENCOURAGED_CAUSE_KEYWORDS):
-        matches["鼓励类"].append(f"案由“{cause_name}”列入原指引鼓励业务范围")
+    simple_and_sufficient = inputs.get("case_simple_and_evidence_sufficient")
+    encouraged_candidate = bool(
+        cause_name
+        and any(keyword in cause_name for keyword in ENCOURAGED_CAUSE_KEYWORDS)
+    )
+    if encouraged_candidate and simple_and_sufficient is True:
+        matches["鼓励类"].append(
+            f"案由“{cause_name}”列入原指引鼓励业务范围，且已确认案情简单、证据充分"
+        )
     if "不当得利" in cause_name:
-        matches["鼓励类"].append("原指引鼓励业务表同时列有不当得利纠纷")
-        conflicts.append("不当得利纠纷在原指引中同时列为鼓励类和谨慎类，按最严格分类优先取谨慎类")
+        if simple_and_sufficient is True:
+            matches["鼓励类"].append("原指引鼓励业务表同时列有不当得利纠纷，且已满足鼓励类前提")
+        conflicts.append("不当得利纠纷在原指引中同时列为鼓励类和谨慎类；满足鼓励类前提时仍按最严格分类优先取谨慎类")
     if cause_name and any(keyword in cause_name for keyword in CAUTIOUS_CAUSE_KEYWORDS):
         matches["谨慎类"].append(f"案由“{cause_name}”列入原指引谨慎业务范围")
     if dispute_type == "equity" or inputs.get("nonlisted_equity_dispute") is True:
         matches["谨慎类"].append("属于非上市公司股权纠纷")
-    if requested_amount is not None and requested_amount >= cautious_threshold:
-        if requested_amount < restricted_threshold:
+    if (
+        requested_amount is not None
+        and cautious_threshold is not None
+        and requested_amount >= cautious_threshold
+    ):
+        if restricted_threshold is not None and requested_amount < restricted_threshold:
             matches["谨慎类"].append("请求保全金额达到5000万元但未达到1亿元")
-        else:
+        elif restricted_threshold is not None:
             matches["限制类"].append("请求保全金额达到1亿元")
     construction_scenario = str(inputs.get("construction_scenario") or "")
     if construction_scenario == "owner_sues_contractor_quality_or_accident":
@@ -573,16 +672,19 @@ def assess_company_business_and_treaty(
         matches["限制类"].append("保全标的命中限制清单：" + "、".join(dict.fromkeys(restricted_assets)))
 
     amount_scope = wrongful_assessment.get("amount_scope") or {}
-    submitted_amount_scope = (
-        (case.get("wrongful_preservation_checks") or {}).get("amount_scope") or {}
-    )
-    if not isinstance(submitted_amount_scope, dict):
-        submitted_amount_scope = {}
     potential_excess = get_number(amount_scope.get("potential_excess_amount"))
-    asset_indivisible = preservation.get("asset_indivisible") is True
+    excess_review_note = None
     if potential_excess is not None and potential_excess > 0:
-        matches["限制类"].append("存在疑似超额保全；即使处于案件监控阈值内，原指引仍将其列为合约除外业务")
-    if dispute_type in {"construction", "construction_contract"} and requested_amount is not None and requested_amount > construction_capacity:
+        excess_review_note = (
+            f"识别到疑似超额{potential_excess:.2f}元，仅作事实提示；"
+            "未将其自动映射为限制类或合约除外"
+        )
+    if (
+        dispute_type in {"construction", "construction_contract"}
+        and requested_amount is not None
+        and construction_capacity is not None
+        and requested_amount > construction_capacity
+    ):
         matches["限制类"].append("建设工程施工合同业务金额超过3500万元")
 
     strict_reasons = {
@@ -613,10 +715,12 @@ def assess_company_business_and_treaty(
         missing_treaty_inputs.append("诉讼/仲裁程序类型")
     if not objects:
         missing_treaty_inputs.append("拟保全标的")
-    if submitted_amount_scope.get("calculation_verified") is not True or get_number(
-        submitted_amount_scope.get("net_supportable_amount")
-    ) is None:
-        missing_treaty_inputs.append("审慎可支持债权净额及超额保全核验")
+    if exposure_amount_status != "CONFIRMED_INPUT":
+        missing_treaty_inputs.append("拟承保最大责任金额")
+    if exposure_amount_conflict:
+        missing_treaty_inputs.append("内部拟定责任限额与合约暴露金额不一致")
+    if parameter_issues:
+        missing_treaty_inputs.append("公司参数：" + "、".join(parameter_issues))
 
     treaty_exclusions: list[str] = []
     conduct = (case.get("wrongful_preservation_checks") or {}).get("conduct_and_disclosure") or {}
@@ -626,8 +730,6 @@ def assess_company_business_and_treaty(
         treaty_exclusions.append("损失由诉讼财产保全被告人的故意或重大过失造成")
     if inputs.get("unapproved_settlement_or_negotiation") is True:
         treaty_exclusions.append("未经分出人同意达成商谈、调解或和解结果")
-    if potential_excess is not None and potential_excess > 0 and not asset_indivisible:
-        treaty_exclusions.append("保全申请金额超过审慎可支持债权净额且目标资产可分")
     if dispute_type in {"maritime", "intellectual_property", "equity"} or any(
         keyword in cause_name for keyword in RESTRICTED_CAUSE_KEYWORDS
     ):
@@ -641,29 +743,72 @@ def assess_company_business_and_treaty(
 
     capacity_reasons: list[str] = []
     outside_capacity = False
-    if treaty_exposure_amount is not None and treaty_exposure_amount > treaty_capacity:
+    if (
+        treaty_exposure_amount is not None
+        and treaty_capacity is not None
+        and treaty_exposure_amount > treaty_capacity
+    ):
         outside_capacity = True
         capacity_reasons.append("最大保险责任金额超过单一危险单位8000万元合约容量")
-    if dispute_type in {"construction", "construction_contract"} and treaty_exposure_amount is not None and treaty_exposure_amount > construction_capacity:
+    if (
+        dispute_type in {"construction", "construction_contract"}
+        and treaty_exposure_amount is not None
+        and construction_capacity is not None
+        and treaty_exposure_amount > construction_capacity
+    ):
         outside_capacity = True
         capacity_reasons.append("建设工程施工合同纠纷最大保险责任金额超过3500万元合约容量")
 
-    if missing_treaty_inputs:
-        treaty_status = "PENDING_INFORMATION"
-        treaty_reasons = ["缺少判断合约适用所需信息：" + "、".join(missing_treaty_inputs)]
-    elif treaty_exclusions:
-        treaty_status = "EXCLUDED"
-        treaty_reasons = treaty_exclusions
+    if treaty_exclusions:
+        treaty_scope_status = "EXCLUDED"
+        treaty_scope_reasons = treaty_exclusions
+    elif missing_treaty_inputs:
+        treaty_scope_status = "PENDING_INFORMATION"
+        treaty_scope_reasons = [
+            "缺少判断合约范围所需信息：" + "、".join(missing_treaty_inputs)
+        ]
+    else:
+        treaty_scope_status = "APPLICABLE"
+        treaty_scope_reasons = ["现有案由、程序及保全标的未命中指引摘要中的合约除外"]
+
+    if parameter_issues or exposure_amount_status != "CONFIRMED_INPUT":
+        capacity_status = "PENDING_INFORMATION"
+        capacity_status_reasons = ["容量判断依赖经确认的最大责任金额及完整公司参数"]
     elif outside_capacity:
+        capacity_status = "OUTSIDE_CAPACITY"
+        capacity_status_reasons = capacity_reasons
+    else:
+        capacity_status = "WITHIN_CAPACITY"
+        capacity_status_reasons = ["拟承保最大责任金额未超过适用容量"]
+
+    if treaty_scope_status == "EXCLUDED":
+        treaty_status = "EXCLUDED"
+        treaty_reasons = treaty_scope_reasons
+    elif capacity_status == "OUTSIDE_CAPACITY":
         treaty_status = "OUTSIDE_CAPACITY"
-        treaty_reasons = capacity_reasons
+        treaty_reasons = capacity_status_reasons
+    elif treaty_scope_status == "PENDING_INFORMATION" or capacity_status == "PENDING_INFORMATION":
+        treaty_status = "PENDING_INFORMATION"
+        treaty_reasons = list(dict.fromkeys(treaty_scope_reasons + capacity_status_reasons))
     else:
         treaty_status = "APPLICABLE"
-        treaty_reasons = ["现有案由、程序、金额及保全标的未命中指引摘要中的合约除外或容量限制"]
+        treaty_reasons = ["合约范围未见除外且拟承保最大责任金额处于现有容量内"]
 
-    indicative_retention = round(treaty_exposure_amount * retention_ratio, 2) if treaty_exposure_amount is not None else None
-    indicative_share = round(treaty_exposure_amount * cession_ratio, 2) if treaty_exposure_amount is not None else None
-    indicative_cession = min(indicative_share, cession_cap) if indicative_share is not None else None
+    indicative_retention = (
+        round(treaty_exposure_amount * retention_ratio, 2)
+        if treaty_exposure_amount is not None and retention_ratio is not None
+        else None
+    )
+    indicative_share = (
+        round(treaty_exposure_amount * cession_ratio, 2)
+        if treaty_exposure_amount is not None and cession_ratio is not None
+        else None
+    )
+    indicative_cession = (
+        min(indicative_share, cession_cap)
+        if indicative_share is not None and cession_cap is not None
+        else None
+    )
 
     return {
         "source": "《诉讼财产保全责任保险核保指引.docx》第十九章及其2026年度摘要",
@@ -675,13 +820,31 @@ def assess_company_business_and_treaty(
             for category in sorted(matched_categories, key=lambda item: BUSINESS_CATEGORY_RANK[item], reverse=True)
         ],
         "classification_conflicts": conflicts,
+        "classification_notes": [
+            note
+            for note in [
+                (
+                    "案由属于鼓励类候选，但尚未确认“案情简单、证据充分”，"
+                    "因此不直接标为鼓励类"
+                    if encouraged_candidate and simple_and_sufficient is not True
+                    else None
+                ),
+                excess_review_note,
+            ]
+            if note
+        ],
         "category_decision_effect": "业务分类须在报告标记并解释，但不得替代案件风险结论",
+        "treaty_scope_status": treaty_scope_status,
+        "treaty_scope_reasons": treaty_scope_reasons,
+        "capacity_status": capacity_status,
+        "capacity_status_reasons": capacity_status_reasons,
         "treaty_status": treaty_status,
         "treaty_reasons": treaty_reasons,
         "capacity_application": {
             "requested_amount": requested_amount,
             "treaty_exposure_amount": treaty_exposure_amount,
             "exposure_amount_basis": exposure_amount_basis,
+            "exposure_amount_status": exposure_amount_status,
             "treaty_capacity_per_risk": treaty_capacity,
             "construction_capacity": construction_capacity,
             "retention_ratio": retention_ratio,
@@ -694,13 +857,23 @@ def assess_company_business_and_treaty(
         },
         "outside_treaty_cap": {
             "cap": outside_treaty_cap,
-            "within_cap": treaty_exposure_amount <= outside_treaty_cap if treaty_exposure_amount is not None and treaty_status == "EXCLUDED" else None,
+            "within_cap": (
+                treaty_exposure_amount <= outside_treaty_cap
+                if treaty_exposure_amount is not None
+                and outside_treaty_cap is not None
+                and treaty_status == "EXCLUDED"
+                else None
+            ),
             "decision_effect": "仅为合约外业务限额提示，不代表自动可承保",
         },
         "claims_conditions": [
             "损失须由最终且不可上诉的判决确认；调解或和解结果不当然满足合约条件",
             "未经分出人同意达成的商谈、调解或和解结果不属于当然适用范围",
         ],
+        "parameter_version_status": (
+            "VALID" if not parameter_issues else "INCOMPLETE"
+        ),
+        "parameter_issues": parameter_issues,
         "disclaimer": "本判断依据核保指引中的合约摘要，不等同于对再保合约原文、批单或实际分保确认的法律解释。",
     }
 
@@ -787,7 +960,6 @@ def assess_wrongful_preservation_checks(
     case: dict[str, Any],
     preservation: dict[str, Any],
     requested_amount: float | None,
-    parameters: dict[str, Any],
     hard_stops: list[str],
     referrals: list[str],
     conditions: list[str],
@@ -810,13 +982,6 @@ def assess_wrongful_preservation_checks(
     net_supportable = get_number(amount_scope.get("net_supportable_amount"))
     calculation_verified = amount_scope.get("calculation_verified")
     correction_status = str(amount_scope.get("correction_status") or "")
-    tolerance = parameters.get("excess_preservation_tolerance") or {}
-    max_excess_ratio = get_number(tolerance.get("max_ratio_of_requested_amount"))
-    max_excess_amount = get_number(tolerance.get("max_absolute_amount"))
-    if max_excess_ratio is None:
-        max_excess_ratio = 0.05
-    if max_excess_amount is None:
-        max_excess_amount = 500000.0
     if net_supportable is None:
         add_unique(data_gaps, "缺少审慎可支持债权净额：amount_scope.net_supportable_amount")
     if calculation_verified is not True:
@@ -824,8 +989,6 @@ def assess_wrongful_preservation_checks(
 
     excess_amount: float | None = None
     excess_ratio: float | None = None
-    within_monitoring_tolerance: bool | None = None
-    threshold_breaches: list[str] = []
     amount_status = "NOT_ASSESSED"
     if requested_amount is not None and net_supportable is not None:
         excess_amount = round(max(requested_amount - net_supportable, 0), 2)
@@ -835,43 +998,19 @@ def assess_wrongful_preservation_checks(
                 if requested_amount > 0
                 else None
             )
-            ratio_within = (
-                excess_ratio is not None and excess_ratio <= max_excess_ratio
+            amount_status = "POTENTIAL_EXCESS_IDENTIFIED"
+            ratio_text = (
+                f"{excess_ratio:.2%}" if excess_ratio is not None else "无法计算"
             )
-            amount_within = excess_amount <= max_excess_amount
-            within_monitoring_tolerance = ratio_within and amount_within
-            if not ratio_within:
-                threshold_breaches.append("ratio")
-            if not amount_within:
-                threshold_breaches.append("absolute_amount")
-
-            if within_monitoring_tolerance:
-                amount_status = "WITHIN_MONITORING_TOLERANCE"
-                add_unique(
-                    warnings,
-                    "疑似超额同时未超过请求保全金额的5%和50万元，允许继续审核，"
-                    "但须在报告中提示并动态监控",
-                )
-            elif preservation.get("asset_indivisible") is True:
-                amount_status = "ABOVE_TOLERANCE_SPECIAL_REVIEW"
-                add_unique(referrals, "请求保全金额高于审慎可支持债权净额且标的不可分")
-                add_unique(conditions, "形成不可分财产估值、必要性、限额冻结及替代财产方案")
-            elif correction_status == "refused":
-                amount_status = "ABOVE_TOLERANCE_REFUSED"
-                add_unique(
-                    hard_stops,
-                    "疑似超额保全超过5%或50万元监控阈值，申请人拒绝出单前缩减",
-                )
-            elif correction_status not in {"reduced_before_binding", "replacement_or_limit_freeze"}:
-                amount_status = "ABOVE_TOLERANCE_REQUIRES_CORRECTION"
-                add_unique(conditions, "出单前将请求保全金额缩减至审慎可支持债权净额或完成限额冻结/换封")
-                if not correction_status:
-                    add_unique(data_gaps, "疑似超额超过监控阈值但缺少amount_scope.correction_status")
-            else:
-                amount_status = "ABOVE_TOLERANCE_CORRECTED"
+            add_unique(
+                warnings,
+                "识别到疑似超额保全："
+                f"超额{excess_amount:.2f}元，占请求保全金额{ratio_text}。"
+                "该结果仅作事实提示，不按固定比例或绝对金额阈值自动触发"
+                "条件承保、拒保、业务分类变化或合约状态变化。",
+            )
         else:
             amount_status = "NO_EXCESS_IDENTIFIED"
-            within_monitoring_tolerance = True
 
     outcome = checks.get("underlying_outcome")
     if not isinstance(outcome, dict):
@@ -907,8 +1046,22 @@ def assess_wrongful_preservation_checks(
     }.items():
         if object_identity.get(field) is None:
             add_unique(data_gaps, f"缺少{label}：object_identity.{field}")
+    third_party_correction_status = str(
+        object_identity.get("third_party_correction_status") or ""
+    )
     if object_identity.get("confirmed_unrelated_third_party_property") is True:
-        add_unique(hard_stops, "已确认保全对象属于无关案外人财产")
+        if third_party_correction_status in {"refused", "implemented_uncorrected"}:
+            add_unique(hard_stops, "已确认保全对象属于无关案外人财产且未纠正")
+        elif third_party_correction_status == "removed_or_replaced":
+            add_unique(warnings, "曾识别无关案外人财产，现已移除或更换，须留存纠正证据")
+        else:
+            add_unique(referrals, "已识别无关案外人财产，须在承保前专项确认可纠正状态")
+            add_unique(conditions, "承保前移除或更换无关案外人财产并留存可验证证据")
+            if not third_party_correction_status:
+                add_unique(
+                    data_gaps,
+                    "已识别无关案外人财产但缺少object_identity.third_party_correction_status",
+                )
     if object_identity.get("third_party_objection_received") is True:
         add_unique(referrals, "已收到案外人权属异议，需专项审查保全对象与申请人注意义务")
     if object_identity.get("execution_objection_received") is True:
@@ -930,12 +1083,22 @@ def assess_wrongful_preservation_checks(
         if not release.get("trigger_date") or not release.get("known_date"):
             add_unique(data_gaps, "已触发解除事项但缺少触发日或知悉日")
         submitted = release.get("release_application_submitted")
-        if submitted is False:
-            add_unique(hard_stops, "法定解除保全事项已经发生，申请人未及时申请解除")
-        elif submitted is None:
+        timeliness_assessment = str(release.get("timeliness_assessment") or "")
+        if submitted is None:
             add_unique(data_gaps, "已触发解除事项但缺少解除申请提交状态")
-        elif not release.get("application_date"):
+        elif submitted is True and not release.get("application_date"):
             add_unique(data_gaps, "已提交解除申请但缺少申请日期")
+        if not timeliness_assessment:
+            add_unique(data_gaps, "已触发解除事项但缺少release_mitigation.timeliness_assessment")
+        elif timeliness_assessment in {"refused", "unjustified_delay"}:
+            add_unique(hard_stops, "解除保全义务已触发且申请人拒绝申请或存在无正当理由的迟延")
+        elif timeliness_assessment in {"not_due", "delay_with_justification"}:
+            add_unique(
+                warnings,
+                "解除申请尚未提交或存在迟延，但现有信息不足以自动认定拒不减损，须持续跟踪",
+            )
+        elif timeliness_assessment != "timely_submitted":
+            add_unique(data_gaps, f"未知解除申请及时性状态：{timeliness_assessment}")
 
     conduct = checks.get("conduct_and_disclosure")
     if not isinstance(conduct, dict):
@@ -987,15 +1150,12 @@ def assess_wrongful_preservation_checks(
             "requested_amount": requested_amount,
             "potential_excess_amount": excess_amount,
             "excess_ratio_of_requested_amount": excess_ratio,
-            "monitoring_thresholds": {
-                "max_ratio_of_requested_amount": max_excess_ratio,
-                "max_absolute_amount": max_excess_amount,
-                "logic": "AND",
-                "boundary_inclusive": True,
-            },
-            "within_monitoring_tolerance": within_monitoring_tolerance,
-            "threshold_breaches": threshold_breaches,
+            "is_potential_excess": excess_amount > 0 if excess_amount is not None else None,
             "correction_status": correction_status or None,
+            "decision_effect": (
+                "仅提示是否疑似超额、超额金额及超额比例；"
+                "是否构成核保指引意义上的超额保全须由人工结合案情判断"
+            ),
         },
         "underlying_outcome": {
             "status": outcome_status or None,
@@ -1011,12 +1171,17 @@ def assess_wrongful_preservation_checks(
             "actual_object_matches_reviewed_object": object_identity.get(
                 "actual_object_matches_reviewed_object"
             ),
+            "third_party_correction_status": third_party_correction_status or None,
         },
         "release_mitigation": {
             "trigger_event": trigger_event or None,
             "release_application_submitted": release.get(
                 "release_application_submitted"
             ),
+            "trigger_date": release.get("trigger_date"),
+            "known_date": release.get("known_date"),
+            "application_date": release.get("application_date"),
+            "timeliness_assessment": release.get("timeliness_assessment"),
         },
         "damage_channels": damage_channels,
         "monitoring_actions": monitoring_actions,
@@ -1054,6 +1219,8 @@ def review(
     for item in cause_warnings:
         add_unique(warnings, item)
 
+    product_scope_assessment = assess_product_scope(case, hard_stops, data_gaps)
+
     cause_route = cause_assessment["underwriting_effect"]["risk_route"]
     if cause_route in {
         "specialist_review",
@@ -1087,7 +1254,6 @@ def review(
         case,
         preservation,
         requested_amount,
-        parameters,
         hard_stops,
         referrals,
         conditions,
@@ -1136,22 +1302,49 @@ def review(
             continue
         obj_type = obj.get("type")
         ownership = obj.get("ownership")
+        correction_status = str(obj.get("correction_status") or "")
         if not obj_type:
             add_unique(data_gaps, f"缺少保全标的{index}的类型")
         if ownership == "third_party":
-            add_unique(hard_stops, f"保全标的{index}明确属于无关案外人")
+            if correction_status in {"refused", "implemented_uncorrected"}:
+                add_unique(hard_stops, f"保全标的{index}明确属于无关案外人且未纠正")
+            elif correction_status == "removed_or_replaced":
+                add_unique(warnings, f"保全标的{index}曾涉及案外人财产，现已移除或更换")
+            else:
+                add_unique(referrals, f"保全标的{index}涉及案外人财产，须核验可纠正状态")
+                add_unique(conditions, f"承保前移除或更换保全标的{index}并留存纠正证据")
+                if not correction_status:
+                    add_unique(data_gaps, f"保全标的{index}缺少correction_status")
         elif ownership in {"uncertain", "co_owned"}:
             add_unique(referrals, f"保全标的{index}权属为{ownership}，需专项核查")
+        if obj.get("statutory_prohibited") is True:
+            if correction_status in {"refused", "implemented_uncorrected"}:
+                add_unique(hard_stops, f"保全标的{index}属于依法不得保全财产且未纠正")
+            elif correction_status == "removed_or_replaced":
+                add_unique(warnings, f"保全标的{index}曾命中依法不得保全范围，现已移除或更换")
+            else:
+                add_unique(referrals, f"保全标的{index}疑似依法不得保全，须专项核验")
+                add_unique(conditions, f"承保前排除或更换保全标的{index}")
+            if not obj.get("prohibited_reason"):
+                add_unique(data_gaps, f"保全标的{index}缺少依法不得保全的具体依据")
         if obj_type in HIGH_SEVERITY_ASSETS:
             add_unique(referrals, f"高严重度保全标的：{obj_type}")
         if obj_type == "bank_account":
             if obj.get("special_account") is True:
-                add_unique(hard_stops, "拟冻结工资、税款、监管或其他专用账户")
+                if correction_status in {"refused", "implemented_uncorrected"}:
+                    add_unique(hard_stops, "拟冻结工资、税款、监管或其他专用账户且拒绝纠正")
+                else:
+                    add_unique(referrals, "拟冻结工资、税款、监管或其他专用账户，须排除或更换")
+                    add_unique(conditions, "承保前排除或更换专用账户并留存纠正证据")
             if obj.get("basic_operating_account") is True:
                 add_unique(referrals, "拟冻结基本经营账户，存在经营中断和融资利差风险")
                 add_unique(conditions, "优先改为限额冻结一般账户或其他低损害财产")
             if obj.get("all_accounts_requested") is True:
-                add_unique(hard_stops, "拟无差别冻结被申请人全部账户")
+                if correction_status in {"refused", "implemented_uncorrected"}:
+                    add_unique(hard_stops, "拟无差别冻结被申请人全部账户且拒绝纠正")
+                else:
+                    add_unique(referrals, "拟无差别冻结全部账户，须改为明确账户及限额冻结")
+                    add_unique(conditions, "承保前限定冻结账户及金额并留存纠正证据")
 
     dispute_type = base.get("type")
     if dispute_type in SPECIAL_DISPUTES:
@@ -1167,24 +1360,133 @@ def review(
     if applicant.get("related_party_transaction") is True:
         add_unique(referrals, "基础交易涉及关联方，需强化真实性和串通风险核查")
 
-    if data_gaps:
-        result = "PENDING_DOCUMENTS"
-    elif hard_stops:
+    decision_evidence = case.get("decision_evidence") or []
+    if not isinstance(decision_evidence, list):
+        add_unique(data_gaps, "decision_evidence必须是数组")
+        decision_evidence = []
+    for index, evidence in enumerate(decision_evidence, start=1):
+        if not isinstance(evidence, dict):
+            add_unique(data_gaps, f"decision_evidence[{index}]必须是对象")
+            continue
+        missing_anchor_fields = [
+            field
+            for field in ("finding_id", "source_file", "page_or_paragraph")
+            if not evidence.get(field)
+        ]
+        if missing_anchor_fields:
+            add_unique(
+                data_gaps,
+                f"decision_evidence[{index}]缺少证据锚点字段："
+                + "、".join(missing_anchor_fields),
+            )
+    if hard_stops and not decision_evidence:
+        add_unique(
+            data_gaps,
+            "存在否决事项但缺少decision_evidence证据锚点，须补充来源文件、页码或段落",
+        )
+
+    if hard_stops:
         result = "DECLINE"
-    elif referrals:
-        result = "REFER"
+    elif data_gaps:
+        result = "PENDING_DOCUMENTS"
     elif conditions:
         result = "CONDITIONAL"
     else:
         result = "NO_AUTOMATIC_OBJECTION"
+    review_route = (
+        "SPECIALIST_REVIEW_REQUIRED" if referrals else "STANDARD_REVIEW"
+    )
+    evidence_status = "INCOMPLETE" if data_gaps else "COMPLETE"
+    if hard_stops:
+        legal_risk_level = "UNACCEPTABLE"
+    elif data_gaps:
+        legal_risk_level = "PENDING"
+    elif referrals:
+        legal_risk_level = "HIGH"
+    elif conditions:
+        legal_risk_level = "MODERATE"
+    else:
+        legal_risk_level = "LOW"
+    final_recommendation_ready = (
+        not data_gaps
+        and not referrals
+        and product_scope_assessment.get("status") == "IN_SCOPE"
+    )
+
+    merits_assessment = {
+        "dispute_type": base.get("type"),
+        "claim_amount": claim_amount,
+        "evidence_strength": base.get("evidence_strength"),
+        "standing": base.get("standing"),
+        "jurisdiction": base.get("jurisdiction"),
+        "limitation": base.get("limitation"),
+        "adverse_facts_disclosed": base.get("adverse_facts_disclosed"),
+    }
+    preservation_assessment = {
+        "requested_amount": requested_amount,
+        "necessity_evidence": preservation.get("necessity_evidence"),
+        "asset_indivisible": preservation.get("asset_indivisible"),
+        "objects": objects,
+        "disguised_conduct_preservation": preservation.get(
+            "disguised_conduct_preservation"
+        ),
+        "replacement_unreasonably_refused": preservation.get(
+            "replacement_unreasonably_refused"
+        ),
+    }
+    applicant_assessment = {
+        "fraud_or_collusion_indicator": applicant.get(
+            "fraud_or_collusion_indicator"
+        ),
+        "prior_preservation_error_claims": prior_claims,
+        "repeat_litigation_pattern": applicant.get("repeat_litigation_pattern"),
+        "related_party_transaction": applicant.get("related_party_transaction"),
+    }
+    liability_path = case.get("liability_path") or {}
+    if not isinstance(liability_path, dict):
+        liability_path = {}
 
     return {
         "case_id": case.get("case_id"),
         "screening_result": result,
+        "decision_dimensions": {
+            "screening_result": result,
+            "review_route": review_route,
+            "evidence_status": evidence_status,
+            "legal_risk_level": legal_risk_level,
+            "final_recommendation_ready": final_recommendation_ready,
+        },
         "document_ingestion_assessment": document_ingestion_assessment,
         "cause_of_action_assessment": cause_assessment,
+        "product_scope_assessment": product_scope_assessment,
         "company_business_and_treaty_assessment": company_business_and_treaty_assessment,
         "wrongful_preservation_risk_assessment": wrongful_preservation_assessment,
+        "merits_assessment": merits_assessment,
+        "preservation_assessment": preservation_assessment,
+        "applicant_assessment": applicant_assessment,
+        "defence_and_indemnity_path": {
+            "defence_trigger_status": liability_path.get(
+                "defence_trigger_status", "NOT_ASSESSED"
+            ),
+            "fault_status": liability_path.get("fault_status", "NOT_ASSESSED"),
+            "loss_status": liability_path.get("loss_status", "NOT_ASSESSED"),
+            "causation_status": liability_path.get(
+                "causation_status", "NOT_ASSESSED"
+            ),
+            "coverage_scope_status": liability_path.get(
+                "coverage_scope_status", "NOT_ASSESSED"
+            ),
+            "decision_effect": (
+                "仅记录抗辩费用触发与赔偿责任成立路径，不预测律师服务费、"
+                "赔款或期望理赔成本"
+            ),
+        },
+        "evidence_traceability": {
+            "status": evidence_status,
+            "entries": decision_evidence,
+            "entry_count": len(decision_evidence),
+            "required_fields": ["finding_id", "source_file", "page_or_paragraph"],
+        },
         "hard_stops": hard_stops,
         "referrals": referrals,
         "conditions": conditions,
@@ -1195,7 +1497,7 @@ def review(
             "requested_amount": requested_amount,
         },
         "disclaimer": (
-            "结构化筛查不替代核保人法律判断；REFER不是拒保，"
+            "结构化筛查不替代核保人法律判断；专项复核路径与主筛查结论分开，"
             "NO_AUTOMATIC_OBJECTION也不是自动承保。"
         ),
     }
