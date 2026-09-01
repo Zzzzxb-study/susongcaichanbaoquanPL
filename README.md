@@ -137,6 +137,8 @@ python litigation-preservation-underwriting/scripts/review_case.py `
   --causes-reference litigation-preservation-underwriting/references/general-civil-causes-of-action-2026.md
 ```
 
+`sample_case.json` 仅为不对应任何真实主体或争议的合成测试夹具，用于验证结构化审核程序；公开仓库不包含真实案件审核实例。
+
 如果案件来自 OCR 流程，将 `ingestion-result.json` 的质量状态和材料清单写入案件 JSON 的 `document_ingestion` 字段。规则如下：
 
 - `FAIL`：进入 `PENDING_DOCUMENTS`，停止自动审核；
@@ -153,19 +155,20 @@ python litigation-preservation-underwriting/scripts/review_case.py `
 {project_name}-诉责险审核报告-vNNN.pdf
 ```
 
-例如登记项目名称为 `20000101-90001-示例申请人甲公司-1234万元` 时，PDF名称为 `20000101-90001-示例申请人甲公司-1234万元-诉责险审核报告-v001.pdf`。申请人或金额后续变化不重命名历史报告，当前信息写入案件元数据、审核记录和报告正文。
+申请人或金额后续变化不重命名历史报告，当前信息写入案件元数据、审核记录和报告正文。
 
 先使用 `assets/report-template.html` 生成登记命名的正式HTML，再通过本机Microsoft Edge或Google Chrome导出PDF：
 
 ```powershell
 python litigation-preservation-underwriting/scripts/export_report_pdf.py `
-  ".\案件项目\20000101-90001-示例申请人甲公司-1234万元\04-审核报告\20000101-90001-示例申请人甲公司-1234万元-诉责险审核报告-v001.html" `
-  --expect-text "SZX-20000101-90001" `
-  --expect-text "案件风险结论" `
+  ".\案件项目\<项目名称>\04-审核报告\<项目名称>-诉责险审核报告-v001.html" `
+  --expect-text "核心结论" `
   --json
 ```
 
 脚本自动发现Edge或Chrome，也可通过 `--browser-path` 指定。脚本在正式落盘前检查PDF结构、页数和关键文字，并更新 `case-meta.json` 中的Markdown、HTML及PDF相对路径。PDF还须渲染检查全部页面；若导出失败，保留HTML并记录“PDF导出失败”，不得把导出失败解释为案件拒保或其他核保结论。
+
+正式报告严格使用中文，只从结构化结果的 `中文报告` 生成，固定保留“核心结论、案件概要、结论对应处理事项、关键核保判断、主要依据”五部分。核心结论只能是“补件后审”“拒保”“条件承保”或“建议承保”；补件必须写明具体缺失材料，拒保必须分别写明事实依据和规则依据。
 
 ## 审核原则
 

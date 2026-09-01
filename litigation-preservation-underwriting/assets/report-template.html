@@ -46,6 +46,8 @@
     .label { color: var(--muted); font-size: 12px; }
     .value { margin-top: 4px; font-size: 17px; font-weight: 700; }
     .reason { margin-top: 14px; padding: 14px 16px; background: #f5f7fa; border-left: 4px solid var(--brand); }
+    .decision { padding: 18px 20px; color: #fff; background: var(--brand); font-size: 24px; font-weight: 800; border-radius: 8px; }
+    .action { padding: 16px 18px; background: #fff8ec; border: 1px solid #efd5a9; border-radius: 8px; }
     table { width: 100%; border-collapse: collapse; }
     th, td { padding: 11px 12px; border: 1px solid var(--line); vertical-align: top; text-align: left; }
     th { background: #f5f7fa; }
@@ -93,58 +95,45 @@
       <p>案件编号：{{CASE_ID}}　生成时间：{{GENERATED_AT}}　证据截止：{{EVIDENCE_CUTOFF}}</p>
     </header>
 
-    <section aria-labelledby="layer-1">
-      <h2 id="layer-1">第一层｜结论摘要</h2>
-      <div class="summary-grid">
-        <div class="card"><div class="label">主筛查结论</div><div class="value">{{SCREENING_RESULT}}</div></div>
-        <div class="card"><div class="label">最终建议就绪</div><div class="value">{{FINAL_RECOMMENDATION_READY}}</div></div>
-        <div class="card"><div class="label">专项复核路径</div><div class="value">{{REVIEW_ROUTE}}</div></div>
-        <div class="card"><div class="label">证据状态</div><div class="value">{{EVIDENCE_STATUS}}</div></div>
-        <div class="card"><div class="label">法律风险等级</div><div class="value">{{LEGAL_RISK_LEVEL}}</div></div>
-        <div class="card"><div class="label">内部产品范围</div><div class="value">{{PRODUCT_SCOPE_STATUS}}</div></div>
-        <div class="card"><div class="label">我司业务分类</div><div class="value">{{COMPANY_BUSINESS_CATEGORY}}</div></div>
-        <div class="card"><div class="label">合约范围</div><div class="value">{{TREATY_SCOPE_STATUS}}</div></div>
-        <div class="card"><div class="label">容量状态</div><div class="value">{{CAPACITY_STATUS}}</div></div>
-        <div class="card"><div class="label">案由判断</div><div class="value">{{CAUSE_OF_ACTION}}</div></div>
-        <div class="card"><div class="label">材料完整度</div><div class="value">{{MATERIAL_COMPLETENESS}}</div></div>
-      </div>
-      <div class="reason"><strong>核心理由：</strong>{{CORE_REASON}}</div>
-      <p><span class="tag notice">提示</span>专项复核路径、证据状态、产品范围、业务分类、合约范围和容量状态均为独立维度，不得互相替代主筛查结论。</p>
+    <section aria-labelledby="conclusion">
+      <h2 id="conclusion">一、核心结论</h2>
+      <div class="decision">{{CORE_CONCLUSION}}</div>
+      <div class="reason"><strong>结论说明：</strong>{{CONCLUSION_REASON}}</div>
+      <p><strong>处理要求：</strong>{{HANDLING_REQUIREMENT}}</p>
     </section>
 
-    <section aria-labelledby="layer-2">
-      <h2 id="layer-2">第二层｜核心发现</h2>
+    <section aria-labelledby="summary">
+      <h2 id="summary">二、案件概要</h2>
       <table>
-        <thead><tr><th>等级</th><th>事实状态</th><th>发现</th><th>依据</th><th>处理</th></tr></thead>
         <tbody>
-          {{CORE_FINDINGS_ROWS}}
+          <tr><th>标准案由</th><td>{{CAUSE_OF_ACTION}}</td><th>我司业务分类</th><td>{{COMPANY_BUSINESS_CATEGORY}}</td></tr>
+          <tr><th>诉讼请求金额</th><td>{{CLAIM_AMOUNT}}</td><th>请求保全金额</th><td>{{PRESERVATION_AMOUNT}}</td></tr>
+          <tr><th>疑似超额</th><td>{{POTENTIAL_EXCESS}}</td><th>合约情况</th><td>{{TREATY_STATUS}}</td></tr>
+          <tr><th>分类理由</th><td colspan="3">{{CLASSIFICATION_REASON}}</td></tr>
         </tbody>
       </table>
-      <p class="placeholder">等级标签仅使用：[否决] [条件] [提示]；事实标签仅使用：[已证实] [材料显示] [待核实] [经验判断]。</p>
     </section>
 
-    <section aria-labelledby="layer-3">
-      <h2 id="layer-3">第三层｜支撑明细</h2>
-      <h3>1. 材料解析与证据定位</h3><div class="placeholder">{{OCR_AND_CITATIONS}}</div>
-      <h3>2. 案由判断</h3><div class="placeholder">{{CAUSE_ANALYSIS}}</div>
-      <h3>3. 内部拟适用产品范围</h3><div class="placeholder">{{PRODUCT_SCOPE_ASSESSMENT}}</div>
-      <h3>4. 我司业务分类及判断缘由</h3><div class="placeholder">{{COMPANY_CLASSIFICATION_REASONING}}</div>
-      <h3>5. 2026年度合约范围与容量</h3><div class="placeholder">{{TREATY_AND_CAPACITY}}</div>
-      <h3>6. 材料完整性与待核实事项</h3><div class="placeholder">{{MATERIAL_GAPS}}</div>
-      <h3>7. 基础诉讼胜诉基础</h3><div class="placeholder">{{MERITS_ANALYSIS}}</div>
-      <h3>8. 保全金额事实表</h3><div class="placeholder">{{AMOUNT_SCOPE_FACTS}}</div>
-      <p class="placeholder">金额部分只显示请求保全金额、审慎可支持债权净额、是否疑似超额、超额金额和超额比例；不显示统一阈值或阈值内外结论。</p>
-      <h3>9. 保全错误四项专项核实</h3><div class="placeholder">{{WRONGFUL_PRESERVATION_CHECKS}}</div>
-      <h3>10. 保全对象、必要性与可纠正状态</h3><div class="placeholder">{{PRESERVATION_AND_CORRECTION}}</div>
-      <h3>11. 解除、变更与减损时间轴</h3><div class="placeholder">{{RELEASE_TIMELINE}}</div>
-      <h3>12. 被诉、抗辩费用触发与赔偿责任路径（定性）</h3><div class="placeholder">{{DEFENCE_AND_INDEMNITY_PATH}}</div>
-      <h3>13. 风险缓释条件或拒保理由</h3><div class="placeholder">{{MITIGATION_OR_DECLINE_REASON}}</div>
-      <h3>14. 证据追溯表</h3><div class="placeholder">{{EVIDENCE_TRACEABILITY}}</div>
-      <h3>15. 未证实信息与经验判断</h3><div class="placeholder">{{UNVERIFIED_AND_JUDGMENTS}}</div>
+    <section aria-labelledby="action">
+      <h2 id="action">三、结论对应处理事项</h2>
+      <div class="action">{{CONCLUSION_ACTION_BLOCK}}</div>
+    </section>
+
+    <section aria-labelledby="findings">
+      <h2 id="findings">四、关键核保判断</h2>
+      <table>
+        <thead><tr><th>核保事项</th><th>判断</th><th>主要依据</th><th>处理</th></tr></thead>
+        <tbody>{{KEY_FINDINGS_ROWS}}</tbody>
+      </table>
+    </section>
+
+    <section aria-labelledby="evidence">
+      <h2 id="evidence">五、主要依据</h2>
+      <div class="placeholder">{{KEY_EVIDENCE}}</div>
     </section>
 
     <footer>
-      本报告服务于案件风险审核；业务分类与合约适用依据我司核保指引摘要，不替代人工法律判断、公司权限审批、再保合约原文解释或实际分保确认。
+      本报告服务于案件风险审核。除原始文件名、案号、标准编号和必要专有名称外，报告内容使用中文。最终承保决定以有权审核人员签署意见为准。
     </footer>
   </main>
 </body>

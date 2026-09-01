@@ -6,6 +6,7 @@ from __future__ import annotations
 import copy
 import importlib.util
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -42,6 +43,16 @@ class WrongfulPreservationRiskCheckTests(unittest.TestCase):
     def test_complete_baseline_has_no_automatic_objection(self) -> None:
         result = self.review(copy.deepcopy(self.base_case))
         self.assertEqual(result["screening_result"], "NO_AUTOMATIC_OBJECTION")
+        report = result["中文报告"]
+        self.assertEqual(report["核心结论"], "建议承保")
+        self.assertTrue(report["结论说明"])
+        self.assertTrue(report["处理要求"])
+        self.assertFalse(report["补件清单"])
+        self.assertFalse(report["拒保理由"])
+        self.assertFalse(report["承保条件"])
+        self.assertIsNone(
+            re.search(r"[A-Za-z_]", json.dumps(report, ensure_ascii=False))
+        )
         assessment = result["wrongful_preservation_risk_assessment"]
         self.assertEqual(assessment["amount_scope"]["potential_excess_amount"], 0)
         company = result["company_business_and_treaty_assessment"]
@@ -88,9 +99,47 @@ class WrongfulPreservationRiskCheckTests(unittest.TestCase):
         del case["wrongful_preservation_checks"]
         result = self.review(case)
         self.assertEqual(result["screening_result"], "PENDING_DOCUMENTS")
+        report = result["中文报告"]
+        self.assertEqual(report["核心结论"], "补件后审")
+        self.assertTrue(report["补件清单"])
+        self.assertFalse(report["拒保理由"])
+        self.assertFalse(report["承保条件"])
+        for item in report["补件清单"]:
+            self.assertTrue(item["缺失材料或信息"])
+            self.assertTrue(item["补充责任方"])
+            self.assertTrue(item["缺失影响"])
         self.assertEqual(
             result["wrongful_preservation_risk_assessment"]["status"], "MISSING"
         )
+
+    def test_conditional_report_only_lists_verifiable_conditions(self) -> None:
+        case = copy.deepcopy(self.base_case)
+        case["preservation"]["necessity_evidence"] = "weak"
+        result = self.review(case)
+        self.assertEqual(result["screening_result"], "CONDITIONAL")
+        report = result["中文报告"]
+        self.assertEqual(report["核心结论"], "条件承保")
+        self.assertTrue(report["承保条件"])
+        self.assertFalse(report["补件清单"])
+        self.assertFalse(report["拒保理由"])
+        for item in report["承保条件"]:
+            self.assertTrue(item["承保条件"])
+
+    def test_decline_report_states_numbered_reasons_and_evidence(self) -> None:
+        case = copy.deepcopy(self.base_case)
+        case["base_dispute"]["limitation"] = "expired"
+        result = self.review(case)
+        self.assertEqual(result["screening_result"], "DECLINE")
+        report = result["中文报告"]
+        self.assertEqual(report["核心结论"], "拒保")
+        self.assertTrue(report["拒保理由"])
+        self.assertFalse(report["补件清单"])
+        self.assertFalse(report["承保条件"])
+        for index, item in enumerate(report["拒保理由"], start=1):
+            self.assertEqual(item["序号"], index)
+            self.assertTrue(item["拒保理由"])
+            self.assertTrue(item["事实依据"])
+            self.assertTrue(item["规则依据"])
 
     def test_full_loss_triggers_review_not_automatic_decline(self) -> None:
         case = copy.deepcopy(self.base_case)

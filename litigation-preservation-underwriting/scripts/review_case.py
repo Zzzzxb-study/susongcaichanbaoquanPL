@@ -143,6 +143,79 @@ RELEASE_TRIGGER_EVENTS = {
     "other_legal_release_event",
 }
 
+REPORT_CONCLUSION_CN = {
+    "PENDING_DOCUMENTS": "补件后审",
+    "DECLINE": "拒保",
+    "CONDITIONAL": "条件承保",
+    "NO_AUTOMATIC_OBJECTION": "建议承保",
+}
+
+REPORT_STATUS_CN = {
+    "APPLICABLE": "适用",
+    "EXCLUDED": "除外",
+    "OUTSIDE_CAPACITY": "超过容量",
+    "PENDING_INFORMATION": "待核实",
+    "WITHIN_CAPACITY": "容量内",
+    "SPECIALIST_REVIEW_REQUIRED": "专项复核",
+    "STANDARD_REVIEW": "标准审核",
+    "COMPLETE": "完整",
+    "INCOMPLETE": "不完整",
+    "UNACCEPTABLE": "不可接受",
+    "PENDING": "待判断",
+    "HIGH": "高",
+    "MODERATE": "中",
+    "LOW": "低",
+}
+
+REPORT_TOKEN_CN = {
+    "cause_of_action.raw_text": "基础案件案由",
+    "coa_id": "标准案由编号",
+    "base_dispute.type": "基础案件类型",
+    "base_dispute.claim_amount": "诉讼请求金额",
+    "base_dispute.evidence_strength": "基础债权证据强度",
+    "base_dispute.standing": "主体资格",
+    "base_dispute.jurisdiction": "管辖依据",
+    "base_dispute.limitation": "诉讼时效",
+    "preservation.requested_amount": "请求保全金额",
+    "preservation.objects": "拟保全财产清单",
+    "wrongful_preservation_checks.amount_scope": "保全金额与范围核验",
+    "wrongful_preservation_checks.underlying_outcome": "基础诉讼结果变化核验",
+    "wrongful_preservation_checks.object_identity": "保全对象权属核验",
+    "wrongful_preservation_checks.release_mitigation": "解除保全与减损核验",
+    "wrongful_preservation_checks.conduct_and_disclosure": "真实性与不利事实披露核验",
+    "wrongful_preservation_checks.damage_channels": "损失路径核验",
+    "wrongful_preservation_checks": "申请保全错误专项核验",
+    "amount_scope.net_supportable_amount": "审慎可支持债权净额",
+    "underlying_outcome.status": "基础诉讼结果状态",
+    "release_mitigation.trigger_event": "解除保全触发事项",
+    "release_mitigation.timeliness_assessment": "解除申请及时性判断",
+    "damage_path_reviewed": "损失路径核验状态",
+    "decision_evidence": "结论证据定位",
+    "finding_id": "发现编号",
+    "source_file": "来源材料",
+    "page_or_paragraph": "页码或段落",
+    "calculation_verified": "金额计算核验状态",
+    "third_party_correction_status": "案外人财产纠正状态",
+    "correction_status": "纠正状态",
+    "fully_rejected": "诉讼请求全部被驳回",
+    "partially_rejected": "诉讼请求部分被驳回",
+    "materially_reduced": "诉讼请求被大幅调减",
+    "withdrawn": "撤诉",
+    "not_accepted": "未获受理",
+    "settled_or_paid": "和解或已清偿",
+    "key_evidence_adverse": "关键证据出现不利变化",
+    "bank_account": "银行账户",
+    "listed_securities": "上市证券",
+    "perishable_goods": "易腐货物",
+    "bulk_commodity": "大宗商品",
+    "ship": "船舶",
+    "intangible_asset": "无形资产",
+    "export_custom_goods": "出口定制货物",
+    "co_owned": "共有",
+    "third_party": "案外人所有",
+    "uncertain": "权属不明",
+}
+
 LEGACY_DISPUTE_TO_CAUSE = {
     "sales_contract": "买卖合同纠纷",
     "construction_contract": "建设工程合同纠纷",
@@ -466,6 +539,308 @@ def get_number(value: Any) -> float | None:
 def add_unique(items: list[str], message: str) -> None:
     if message not in items:
         items.append(message)
+
+
+def report_text_cn(value: Any) -> str:
+    """Convert internal paths and enum values into concise Chinese report text."""
+    text_value = str(value or "").strip()
+    for token, label in sorted(
+        REPORT_TOKEN_CN.items(), key=lambda item: len(item[0]), reverse=True
+    ):
+        text_value = text_value.replace(token, label)
+    for token, label in {
+        "OCR": "材料解析",
+        "WARN": "警告",
+        "FAIL": "未通过",
+        "PASS": "通过",
+        "type": "类型",
+        "status": "状态",
+    }.items():
+        text_value = text_value.replace(token, label)
+    text_value = re.sub(
+        r"[A-Za-z][A-Za-z0-9_.\[\]-]*",
+        "相关核验项",
+        text_value,
+    )
+    text_value = re.sub(r"(相关核验项[、：；，\s]*){2,}", "相关核验项：", text_value)
+    return text_value.strip(" ：；，")
+
+
+def amount_text_cn(value: float | None) -> str:
+    if value is None:
+        return "待核实"
+    return f"{value:,.2f}元"
+
+
+def missing_material_cn(message: str, index: int) -> dict[str, Any]:
+    original = str(message or "")
+    rules = [
+        (
+            ("案由", "cause_of_action", "coa_id"),
+            "起诉状、诉讼请求及基础法律关系说明",
+            "无法确定标准案由及对应审核重点",
+            "申请人或业务端",
+        ),
+        (
+            ("审慎可支持债权净额", "请求保全金额", "claim_amount", "amount_scope"),
+            "保全金额计算表及付款、抵扣、结算依据",
+            "无法判断请求保全金额与可支持债权是否匹配",
+            "申请人",
+        ),
+        (
+            ("保全标的", "权属", "执行对象", "preservation.objects", "object_identity"),
+            "拟保全财产清单、权属证明及执行材料",
+            "无法判断是否涉及案外人财产或依法不得保全财产",
+            "申请人",
+        ),
+        (
+            ("解除", "release_mitigation"),
+            "解除保全触发、知悉、申请及实际解除时间材料",
+            "无法判断是否存在拒不解除或迟延减损",
+            "申请人或代理人",
+        ),
+        (
+            ("真实性", "关键证据", "evidence_strength", "conduct_and_disclosure"),
+            "基础债权关键证据原件及真实性核验材料",
+            "无法判断基础权利依据及申请保全的合理性",
+            "申请人",
+        ),
+        (
+            ("主体", "standing"),
+            "申请人与被申请人主体资格及授权材料",
+            "无法确认诉讼主体是否适格",
+            "申请人或业务端",
+        ),
+        (
+            ("管辖", "jurisdiction"),
+            "管辖依据、协议及案件受理信息",
+            "无法确认受理法院及保全程序依据",
+            "申请人或代理人",
+        ),
+        (
+            ("时效", "limitation"),
+            "诉讼时效起算、中断、中止及重新确认材料",
+            "无法排除诉讼时效风险",
+            "申请人",
+        ),
+        (
+            ("OCR", "document_ingestion", "解析"),
+            "解析失败材料的清晰原件或可识别版本",
+            "无法核对关键事实和金额",
+            "业务端",
+        ),
+        (
+            ("产品范围", "拟适用产品"),
+            "公司内部拟适用条款及责任限额配置",
+            "无法确认产品范围及责任限额",
+            "业务端",
+        ),
+        (
+            ("decision_evidence", "证据锚点", "证据定位"),
+            "关键结论对应的原件名称、页码或段落",
+            "无法形成可追溯的最终审核报告",
+            "审核人员",
+        ),
+    ]
+    for keywords, material, impact, owner in rules:
+        if any(keyword in original for keyword in keywords):
+            return {
+                "序号": index,
+                "缺失材料或信息": material,
+                "补充责任方": owner,
+                "缺失影响": impact,
+            }
+    return {
+        "序号": index,
+        "缺失材料或信息": report_text_cn(original),
+        "补充责任方": "申请人或业务端",
+        "缺失影响": "无法完成相关风险判断",
+    }
+
+
+def evidence_items_cn(entries: list[Any]) -> list[str]:
+    results: list[str] = []
+    for index, entry in enumerate(entries, start=1):
+        if not isinstance(entry, dict):
+            continue
+        source = Path(str(entry.get("source_file") or "")).stem.strip()
+        if not source or re.search(r"[A-Za-z]", source):
+            source = f"第{index}项来源材料"
+        page = report_text_cn(entry.get("page_or_paragraph"))
+        note = report_text_cn(entry.get("note"))
+        item = source
+        if page:
+            item += f"，{page}"
+        if note:
+            item += f"：{note}"
+        if item not in results:
+            results.append(item)
+    return results
+
+
+def decline_reason_cn(reason: str) -> tuple[str, str]:
+    """Return a concise decline title and its underwriting rule basis."""
+    rules = [
+        (
+            ("产品范围不匹配",),
+            "申请事项不在拟适用产品范围内",
+            "承保事项超出内部拟适用产品或责任边界时不得承保。",
+        ),
+        (
+            ("诉讼时效",),
+            "基础债权时效风险已经实质化",
+            "诉讼时效已明确届满且无中止、中断或重新确认依据，基础诉权存在确定性障碍。",
+        ),
+        (
+            ("案外人",),
+            "保全对象错误且拒绝纠正",
+            "不得对与基础债务无关的案外人财产实施保全；已确认错误且未纠正的风险不可接受。",
+        ),
+        (
+            ("依法不得保全", "专用账户", "全部账户"),
+            "保全范围明显不当且拒绝纠正",
+            "对依法不得保全财产、专用账户或全部账户实施未限定保全，且拒绝纠正，属于不可接受的错误保全风险。",
+        ),
+        (
+            ("解除保全", "迟延"),
+            "解除或减损义务已触发但未及时履行",
+            "解除事由出现后拒绝申请解除或无正当理由迟延，会持续扩大被保全人损失。",
+        ),
+        (
+            ("换封", "反担保"),
+            "无合理理由拒绝有效换封或反担保",
+            "在存在充分有效替代担保时拒绝合理换封，可能不当扩大损失。",
+        ),
+        (
+            ("欺诈", "伪造", "虚假", "串通", "重大不利事实"),
+            "真实性或诚信风险不可接受",
+            "欺诈、伪造、恶意串通或重大不实披露破坏基础债权与保全申请的可信基础。",
+        ),
+        (
+            ("主体明显不适格",),
+            "基础诉讼主体资格存在不可补正缺陷",
+            "申请人主体明显不适格且无可补正方案，基础诉讼及保全申请缺乏适格基础。",
+        ),
+        (
+            ("实为阻止生产销售出口",),
+            "申请目的超出正常财产保全边界",
+            "以财产保全名义实质限制生产、销售或出口，不属于正常财产保全风险。",
+        ),
+    ]
+    for keywords, title, basis in rules:
+        if any(keyword in reason for keyword in keywords):
+            return title, basis
+    return "存在不可接受的承保风险", "该事实命中核保规则的一票否决事项。"
+
+
+def build_chinese_report(
+    result: str,
+    cause_assessment: dict[str, Any],
+    company_assessment: dict[str, Any],
+    wrongful_assessment: dict[str, Any],
+    requested_amount: float | None,
+    claim_amount: float | None,
+    hard_stops: list[str],
+    referrals: list[str],
+    conditions: list[str],
+    data_gaps: list[str],
+    warnings: list[str],
+    decision_evidence: list[Any],
+) -> dict[str, Any]:
+    """Build the only object permitted to feed the human-readable report."""
+    conclusion = REPORT_CONCLUSION_CN[result]
+    if result == "DECLINE":
+        conclusion_reason = f"已确认存在{len(hard_stops)}项拒保事项，不建议承保。"
+        handling = "按拒保处理，并保留拒保事实和依据。"
+    elif result == "PENDING_DOCUMENTS":
+        conclusion_reason = f"仍缺少{len(data_gaps)}项关键材料或信息，暂不形成承保结论。"
+        handling = "按补件清单逐项补齐并核验后重新审核。"
+    elif result == "CONDITIONAL":
+        conclusion_reason = f"需完成{len(conditions)}项承保前条件，全部核验通过后方可承保。"
+        handling = "逐项落实承保条件，未完成前不得出单。"
+    else:
+        conclusion_reason = "现有材料未发现自动否决事项，建议承保。"
+        handling = "按现有审核意见办理，并持续跟踪重要提示事项。"
+
+    evidence = evidence_items_cn(decision_evidence)
+    decline_reasons: list[dict[str, Any]] = []
+    for index, reason in enumerate(hard_stops, start=1):
+        title, rule_basis = decline_reason_cn(reason)
+        decline_reasons.append(
+            {
+                "序号": index,
+                "拒保理由": title,
+                "事实依据": report_text_cn(reason),
+                "规则依据": rule_basis,
+            }
+        )
+
+    supplements: list[dict[str, Any]] = []
+    seen_materials: set[str] = set()
+    for gap in data_gaps:
+        item = missing_material_cn(gap, len(supplements) + 1)
+        material = str(item["缺失材料或信息"])
+        if material in seen_materials:
+            continue
+        seen_materials.add(material)
+        item["序号"] = len(supplements) + 1
+        supplements.append(item)
+
+    amount_scope = wrongful_assessment.get("amount_scope") or {}
+    is_excess = amount_scope.get("is_potential_excess")
+    if is_excess is True:
+        excess_ratio = get_number(amount_scope.get("excess_ratio_of_requested_amount"))
+        ratio_text = f"{excess_ratio:.2%}" if excess_ratio is not None else "待核实"
+        excess_text = (
+            f"是，疑似超额{amount_text_cn(get_number(amount_scope.get('potential_excess_amount')))}，"
+            f"占请求保全金额{ratio_text}"
+        )
+    elif is_excess is False:
+        excess_text = "否"
+    else:
+        excess_text = "待核实"
+
+    treaty_scope = REPORT_STATUS_CN.get(
+        str(company_assessment.get("treaty_scope_status") or ""),
+        "待核实",
+    )
+    capacity = REPORT_STATUS_CN.get(
+        str(company_assessment.get("capacity_status") or ""),
+        "待核实",
+    )
+    category_reasons = [
+        report_text_cn(item)
+        for item in company_assessment.get("classification_reasons", [])[:3]
+    ]
+    important_notes = [
+        report_text_cn(item)
+        for item in list(dict.fromkeys(referrals + warnings))[:5]
+    ]
+    condition_items = [
+        {"序号": index, "承保条件": report_text_cn(item)}
+        for index, item in enumerate(conditions, start=1)
+    ]
+
+    return {
+        "核心结论": conclusion,
+        "结论说明": conclusion_reason,
+        "处理要求": handling,
+        "案件概要": {
+            "标准案由": report_text_cn(cause_assessment.get("standard_name")) or "待核实",
+            "诉讼请求金额": amount_text_cn(claim_amount),
+            "请求保全金额": amount_text_cn(requested_amount),
+            "疑似超额": excess_text,
+            "我司业务分类": company_assessment.get("company_business_category") or "待核实",
+            "分类理由": category_reasons,
+            "合约情况": f"{treaty_scope}，{capacity}",
+        },
+        "补件清单": supplements if result == "PENDING_DOCUMENTS" else [],
+        "拒保理由": decline_reasons if result == "DECLINE" else [],
+        "承保条件": condition_items if result == "CONDITIONAL" else [],
+        "重要提示": important_notes,
+        "主要依据": evidence[:8],
+        "报告限制": "正式报告只显示与本次结论直接相关的内容，不展示内部技术字段和英文状态码。",
+    }
 
 
 def assess_product_scope(
@@ -1445,10 +1820,25 @@ def review(
     liability_path = case.get("liability_path") or {}
     if not isinstance(liability_path, dict):
         liability_path = {}
+    chinese_report = build_chinese_report(
+        result,
+        cause_assessment,
+        company_business_and_treaty_assessment,
+        wrongful_preservation_assessment,
+        requested_amount,
+        claim_amount,
+        hard_stops,
+        referrals,
+        conditions,
+        data_gaps,
+        warnings,
+        decision_evidence,
+    )
 
     return {
         "case_id": case.get("case_id"),
         "screening_result": result,
+        "中文报告": chinese_report,
         "decision_dimensions": {
             "screening_result": result,
             "review_route": review_route,
@@ -1498,7 +1888,7 @@ def review(
         },
         "disclaimer": (
             "结构化筛查不替代核保人法律判断；专项复核路径与主筛查结论分开，"
-            "NO_AUTOMATIC_OBJECTION也不是自动承保。"
+            "未发现自动否决事项也不等于已经完成最终承保审批。"
         ),
     }
 
