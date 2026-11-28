@@ -83,6 +83,8 @@ class ReportOutputTests(unittest.TestCase):
             markdown = report_dir / self.module.formal_report_name(metadata, "v001", ".md")
             html = report_dir / self.module.formal_report_name(metadata, "v001", ".html")
             pdf = report_dir / self.module.formal_report_name(metadata, "v001", ".pdf")
+            old_tracking = project / "tracking-record.json"
+            old_tracking.write_bytes(b"{}")
             markdown.write_text("report", encoding="utf-8")
             html.write_text("<html></html>", encoding="utf-8")
             pdf.write_bytes(b"pdf")
@@ -98,6 +100,8 @@ class ReportOutputTests(unittest.TestCase):
             self.assertEqual(saved["latest_report_markdown"], f"04-审核报告/{markdown.name}")
             self.assertEqual(saved["latest_report_html"], f"04-审核报告/{html.name}")
             self.assertEqual(saved["latest_report_pdf"], f"04-审核报告/{pdf.name}")
+            self.assertEqual(old_tracking.read_bytes(), b"{}")
+            self.assertEqual(list(Path(tmp).iterdir()), [project])
             self.assertFalse(meta_path.with_suffix(".json.tmp").exists())
 
     def test_registering_historical_version_does_not_replace_latest_paths(self) -> None:

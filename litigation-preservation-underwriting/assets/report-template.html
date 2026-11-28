@@ -88,7 +88,7 @@
   </style>
 </head>
 <body>
-  <!-- 将双花括号占位符替换为审核结果；不得要求尚未出具的保单或保函，合约适用仅按核保指引摘要判断。 -->
+  <!-- 将双花括号占位符替换为本次风险分析结果。 -->
   <main>
     <header>
       <h1>诉讼财产保全责任保险案件审核报告</h1>
@@ -106,23 +106,23 @@
       <h2 id="summary">二、案件概要</h2>
       <table>
         <tbody>
-          <tr><th>标准案由</th><td>{{CAUSE_OF_ACTION}}</td><th>我司业务分类</th><td>{{COMPANY_BUSINESS_CATEGORY}}</td></tr>
+          <tr><th>标准案由</th><td>{{CAUSE_OF_ACTION}}</td><th>程序阶段</th><td>{{PROCEDURE_STAGE}}</td></tr>
           <tr><th>诉讼请求金额</th><td>{{CLAIM_AMOUNT}}</td><th>请求保全金额</th><td>{{PRESERVATION_AMOUNT}}</td></tr>
-          <tr><th>疑似超额</th><td>{{POTENTIAL_EXCESS}}</td><th>合约情况</th><td>{{TREATY_STATUS}}</td></tr>
-          <tr><th>分类理由</th><td colspan="3">{{CLASSIFICATION_REASON}}</td></tr>
+          <tr><th>疑似超额</th><td>{{POTENTIAL_EXCESS}}</td><th>审核路径</th><td>{{REVIEW_ROUTE}}</td></tr>
+          <tr><th>证据状态</th><td colspan="3">{{EVIDENCE_STATUS}}</td></tr>
         </tbody>
       </table>
     </section>
 
     <section aria-labelledby="action">
-      <h2 id="action">三、结论对应处理事项</h2>
+      <h2 id="action">三、后续核查与缓释</h2>
       <div class="action">{{CONCLUSION_ACTION_BLOCK}}</div>
     </section>
 
     <section aria-labelledby="findings">
-      <h2 id="findings">四、关键核保判断</h2>
+      <h2 id="findings">四、关键风险发现</h2>
       <table>
-        <thead><tr><th>核保事项</th><th>判断</th><th>主要依据</th><th>处理</th></tr></thead>
+        <thead><tr><th>风险事项</th><th>判断</th><th>主要依据</th><th>核实或缓释建议</th></tr></thead>
         <tbody>{{KEY_FINDINGS_ROWS}}</tbody>
       </table>
     </section>
@@ -133,7 +133,7 @@
     </section>
 
     <footer>
-      本报告服务于案件风险审核。除原始文件名、案号、标准编号和必要专有名称外，报告内容使用中文。最终承保决定以有权审核人员签署意见为准。
+      本报告的分析范围以本次收到并核查的材料、证据及保全事项为限。
     </footer>
   </main>
 </body>

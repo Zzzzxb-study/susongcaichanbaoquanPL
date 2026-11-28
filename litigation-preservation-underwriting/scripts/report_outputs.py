@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -92,6 +93,39 @@ def _relative_project_path(project_dir: Path, output_path: Path) -> str:
     return relative.as_posix()
 
 
+def _save_case_meta(path: Path, metadata: dict[str, Any]) -> None:
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent, suffix=".tmp", delete=False
+        ) as stream:
+            temporary = Path(stream.name)
+            json.dump(metadata, stream, ensure_ascii=False, indent=2)
+            stream.write("\n")
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def register_review_result(
+    meta_path: Path, version: str, result_path: Path, conclusion: str
+) -> None:
+    """Record the latest review within its own case project."""
+    metadata = load_case_meta(meta_path)
+    version = validate_version(version)
+    previous = str(metadata.get("latest_review_version") or "").strip()
+    if previous and previous > version:
+        return
+    if previous != version:
+        for _, field in OUTPUT_FIELDS.values():
+            metadata.pop(field, None)
+    metadata["latest_review_version"] = version
+    metadata["latest_review_result"] = _relative_project_path(meta_path.parent, result_path)
+    metadata["current_risk_conclusion"] = conclusion
+    _save_case_meta(meta_path, metadata)
+
+
 def register_latest_outputs(
     meta_path: Path,
     version: str,
@@ -123,10 +157,5 @@ def register_latest_outputs(
         metadata["latest_review_version"] = normalized_version
     metadata.update(updates)
 
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    try:
-        temporary.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        os.replace(temporary, path)
-    finally:
-        temporary.unlink(missing_ok=True)
+    _save_case_meta(path, metadata)
     return True

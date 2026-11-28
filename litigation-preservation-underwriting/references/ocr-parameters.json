@@ -5,11 +5,12 @@
   "enable_table": true,
   "enable_formula": false,
   "batch_size": 50,
+  "parallel_upload_workers": 4,
   "max_file_bytes": 209715200,
   "max_extracted_bytes": 1073741824,
   "request_timeout_seconds": 60,
   "upload_timeout_seconds": 300,
-  "poll_interval_seconds": 5,
+  "poll_interval_seconds": 3,
   "poll_timeout_seconds": 1800,
   "allowed_extensions": [
     ".pdf",

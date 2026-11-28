@@ -17,6 +17,7 @@ import sys
 import time
 import zipfile
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
@@ -30,6 +31,7 @@ DEFAULT_CONFIG = {
     "enable_table": True,
     "enable_formula": False,
     "batch_size": 50,
+    "parallel_upload_workers": 4,
     "max_file_bytes": 200 * 1024 * 1024,
     "max_extracted_bytes": 1024 * 1024 * 1024,
     "request_timeout_seconds": 60,
@@ -62,6 +64,10 @@ def load_config(path: Path | None) -> dict[str, Any]:
             raise IntakeError("参数文件必须是 JSON 对象")
         config.update(loaded)
     config["batch_size"] = min(50, max(1, int(config["batch_size"])))
+    config["parallel_upload_workers"] = min(
+        8,
+        max(1, int(config["parallel_upload_workers"])),
+    )
     return config
 
 
@@ -140,6 +146,7 @@ def prepare_documents(paths: list[Path], input_root: Path, config: dict[str, Any
     root = input_root.resolve(strict=True)
     allowed_extensions = {str(ext).lower() for ext in config["allowed_extensions"]}
     documents: list[dict[str, Any]] = []
+    by_hash: dict[tuple[str, bool], dict[str, Any]] = {}
     for index, supplied in enumerate(paths, start=1):
         path = supplied.resolve(strict=True)
         if not path.is_file() or not is_within(path, root):
@@ -162,9 +169,13 @@ def prepare_documents(paths: list[Path], input_root: Path, config: dict[str, Any
             is_ocr = not bool(pdf_info["has_text_layer"])
         else:
             is_ocr = False
+        duplicate_key = (digest, is_ocr)
+        if duplicate_key in by_hash:
+            by_hash[duplicate_key]["duplicate_source_names"].append(path.name)
+            continue
         document_id = f"{index:03d}-{safe_stem(path.stem)}-{digest[:8]}"
         api_name = f"{document_id}{suffix}"
-        documents.append({
+        document = {
             "document_id": document_id,
             "source_name": path.name,
             "source_relative_path": path.relative_to(root).as_posix(),
@@ -176,7 +187,10 @@ def prepare_documents(paths: list[Path], input_root: Path, config: dict[str, Any
             "ocr_requested": is_ocr,
             "expected_page_count": pdf_info["page_count"],
             "preflight_warning": pdf_info["warning"],
-        })
+            "duplicate_source_names": [],
+        }
+        documents.append(document)
+        by_hash[duplicate_key] = document
     return documents
 
 
@@ -441,7 +455,8 @@ def assess_output(document: dict[str, Any], extracted_root: Path, output_root: P
 
 def make_public_document(document: dict[str, Any], batch_id: str | None, state: str, qa: dict[str, Any] | None = None, error: str | None = None) -> dict[str, Any]:
     result = {key: document[key] for key in (
-        "document_id", "source_name", "source_relative_path", "sha256", "size_bytes", "extension", "ocr_requested", "expected_page_count"
+        "document_id", "source_name", "source_relative_path", "sha256", "size_bytes",
+        "extension", "ocr_requested", "expected_page_count", "duplicate_source_names"
     )}
     result.update({"batch_id": batch_id, "state": state, "qa": qa, "error": error})
     return result
@@ -488,16 +503,69 @@ def write_reports(output_root: Path, public_documents: list[dict[str, Any]], con
     return overall
 
 
+def reusable_existing_result(
+    output_root: Path,
+    documents: list[dict[str, Any]],
+    config: dict[str, Any],
+) -> dict[str, Any] | None:
+    report_path = output_root / "ingestion-result.json"
+    if not report_path.is_file():
+        return None
+    try:
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if report.get("status") not in {"PASS", "WARN"}:
+        return None
+    profile = report.get("profile") or {}
+    expected_profile = {
+        key: config[key]
+        for key in ("api_base_url", "model_version", "language", "enable_table", "enable_formula")
+    }
+    if profile != expected_profile:
+        return None
+    current_documents = sorted(
+        (doc["sha256"], bool(doc["ocr_requested"]))
+        for doc in documents
+    )
+    existing_documents = report.get("documents") or []
+    previous_documents = sorted(
+        (str(doc.get("sha256") or ""), bool(doc.get("ocr_requested")))
+        for doc in existing_documents
+        if isinstance(doc, dict)
+    )
+    if current_documents != previous_documents:
+        return None
+    for item in existing_documents:
+        if not isinstance(item, dict) or item.get("state") != "done":
+            return None
+        qa = item.get("qa") or {}
+        page_path = qa.get("page_indexed_path")
+        if not page_path or not (output_root / str(page_path)).is_file():
+            return None
+    return report
+
+
 def run_ingestion(args: argparse.Namespace, config: dict[str, Any]) -> int:
-    token, _ = get_token()
-    if not token:
-        raise IntakeError("当前进程未读取到MINERU_API_TOKEN或MINERU_TOKEN")
     documents = prepare_documents(args.files, args.input_root, config, args.ocr)
     if not documents:
         raise IntakeError("未提供待处理文件")
     output_root = args.output_dir.resolve()
     if output_root.exists() and any(output_root.iterdir()):
+        reused = reusable_existing_result(output_root, documents, config)
+        if reused is not None:
+            print(json.dumps({
+                "status": reused["status"],
+                "documents": len(reused.get("documents") or []),
+                "output_dir": output_root.name,
+                "report": "ingestion-result.json",
+                "reused": True,
+            }, ensure_ascii=False, indent=2))
+            return 0
         raise IntakeError("输出目录非空；请使用新的案件目录，避免旧解析结果混入")
+    token, _ = get_token()
+    if not token:
+        raise IntakeError("当前进程未读取到MINERU_API_TOKEN或MINERU_TOKEN")
     output_root.mkdir(parents=True, exist_ok=True)
     client = MinerUClient(token, config)
     public_documents: list[dict[str, Any]] = []
@@ -505,8 +573,17 @@ def run_ingestion(args: argparse.Namespace, config: dict[str, Any]) -> int:
         batch_id: str | None = None
         try:
             batch_id, upload_urls = client.create_batch(batch_documents)
-            for document, upload_url in zip(batch_documents, upload_urls):
-                client.upload(upload_url, document["source_path"])
+            workers = min(
+                int(config["parallel_upload_workers"]),
+                len(batch_documents),
+            )
+            with ThreadPoolExecutor(max_workers=workers) as executor:
+                futures = [
+                    executor.submit(client.upload, upload_url, document["source_path"])
+                    for document, upload_url in zip(batch_documents, upload_urls)
+                ]
+                for future in futures:
+                    future.result()
             results = client.poll_batch(batch_id, len(batch_documents))
             by_name = {str(item.get("file_name") or item.get("name") or ""): item for item in results}
             by_data_id = {str(item.get("data_id") or ""): item for item in results}
@@ -577,6 +654,7 @@ def main() -> int:
                 "api_base_url": config["api_base_url"],
                 "model_version": config["model_version"],
                 "batch_size": config["batch_size"],
+                "parallel_upload_workers": config["parallel_upload_workers"],
             }, ensure_ascii=False, indent=2))
             return 0 if token and requests_available else 2
         return run_ingestion(args, config)

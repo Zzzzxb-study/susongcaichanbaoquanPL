@@ -5,6 +5,10 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from decimal import Decimal
@@ -49,8 +53,25 @@ class CaseProjectTests(unittest.TestCase):
             self.assertEqual(result["project_name"], "20000102-90002-示例申请人甲-31万元")
             project_dir = Path(result["project_dir"])
             self.assertTrue((project_dir / "01-原始材料" / "起诉状.txt").exists())
+            self.assertEqual(list(root.iterdir()), [project_dir])
+            self.assertFalse((project_dir / "tracking-record.json").exists())
             validation = MODULE.validate_project(argparse.Namespace(project_dir=str(project_dir)))
             self.assertEqual(validation["status"], "PASS")
+
+            case_path = project_dir / "03-结构化输入" / "case.json"
+            shutil.copyfile(SCRIPT.with_name("sample_case.json"), case_path)
+            completed = subprocess.run(
+                [sys.executable, "-X", "utf8", str(SCRIPT.with_name("review_case.py")),
+                 str(case_path), "--version", "v002"],
+                capture_output=True, encoding="utf-8", check=True,
+            )
+            review_path = project_dir / "04-审核报告" / "review-result-v002.json"
+            self.assertEqual(Path(json.loads(completed.stdout)["output"]), review_path)
+            metadata = json.loads((project_dir / "case-meta.json").read_text(encoding="utf-8"))
+            self.assertEqual(metadata["latest_review_version"], "v002")
+            self.assertEqual(metadata["latest_review_result"], "04-审核报告/review-result-v002.json")
+            self.assertEqual(list(root.iterdir()), [project_dir])
+            self.assertFalse((project_dir / "tracking-record.json").exists())
 
     def test_case_id_date_must_match(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

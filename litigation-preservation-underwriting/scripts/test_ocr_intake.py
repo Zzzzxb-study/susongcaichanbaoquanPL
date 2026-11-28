@@ -88,37 +88,89 @@ class OcrIntakeTests(unittest.TestCase):
 
     def test_ocr_fail_blocks_underwriting(self) -> None:
         case = json.loads((SCRIPT_DIR / "sample_case.json").read_text(encoding="utf-8"))
-        parameters = json.loads(
-            (SCRIPT_DIR.parent / "references" / "company-parameters.json").read_text(encoding="utf-8")
-        )
         catalog = review_case.load_cause_catalog(
             SCRIPT_DIR.parent / "references" / "general-civil-causes-of-action-2026.md"
         )
         failed = copy.deepcopy(case)
         failed["document_ingestion"]["status"] = "FAIL"
         failed["document_ingestion"]["documents"][0]["qa"]["status"] = "FAIL"
-        result = review_case.review(failed, parameters, catalog)
+        result = review_case.review(failed, catalog)
         self.assertEqual(result["screening_result"], "PENDING_DOCUMENTS")
         self.assertTrue(any("OCR" in item for item in result["data_gaps"]))
 
     def test_ocr_warn_refers_underwriting(self) -> None:
         case = json.loads((SCRIPT_DIR / "sample_case.json").read_text(encoding="utf-8"))
-        parameters = json.loads(
-            (SCRIPT_DIR.parent / "references" / "company-parameters.json").read_text(encoding="utf-8")
-        )
         catalog = review_case.load_cause_catalog(
             SCRIPT_DIR.parent / "references" / "general-civil-causes-of-action-2026.md"
         )
         warned = copy.deepcopy(case)
         warned["document_ingestion"]["status"] = "WARN"
         warned["document_ingestion"]["documents"][0]["qa"]["status"] = "WARN"
-        result = review_case.review(warned, parameters, catalog)
-        self.assertEqual(result["screening_result"], "NO_AUTOMATIC_OBJECTION")
+        result = review_case.review(warned, catalog)
+        self.assertEqual(result["screening_result"], "SPECIALIST_REVIEW")
         self.assertEqual(
             result["decision_dimensions"]["review_route"],
             "SPECIALIST_REVIEW_REQUIRED",
         )
         self.assertTrue(any("OCR" in item for item in result["referrals"]))
+
+    def test_duplicate_files_are_submitted_once(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            first = root / "材料一.jpg"
+            second = root / "材料二.jpg"
+            first.write_bytes(b"same-image-content")
+            second.write_bytes(b"same-image-content")
+            config = ocr_intake.load_config(None)
+            documents = ocr_intake.prepare_documents(
+                [first, second],
+                root,
+                config,
+                "auto",
+            )
+            self.assertEqual(len(documents), 1)
+            self.assertEqual(documents[0]["duplicate_source_names"], ["材料二.jpg"])
+
+    def test_matching_existing_result_is_reused(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)
+            config = ocr_intake.load_config(None)
+            document = {
+                "sha256": "abc",
+                "ocr_requested": True,
+            }
+            page_path = Path("documents/demo/page-indexed.md")
+            (output / page_path).parent.mkdir(parents=True)
+            (output / page_path).write_text("页码文本", encoding="utf-8")
+            report = {
+                "status": "PASS",
+                "profile": {
+                    key: config[key]
+                    for key in (
+                        "api_base_url",
+                        "model_version",
+                        "language",
+                        "enable_table",
+                        "enable_formula",
+                    )
+                },
+                "documents": [{
+                    "sha256": "abc",
+                    "ocr_requested": True,
+                    "state": "done",
+                    "qa": {"page_indexed_path": page_path.as_posix()},
+                }],
+            }
+            (output / "ingestion-result.json").write_text(
+                json.dumps(report, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            reused = ocr_intake.reusable_existing_result(
+                output,
+                [document],
+                config,
+            )
+            self.assertIsNotNone(reused)
 
 
 if __name__ == "__main__":

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 
+
 CASE_ID_PATTERN = re.compile(r"^SZX-(\d{8})-(\d{5})$")
 PROJECT_PATTERN = re.compile(r"^(\d{8})-(\d{5})-(.+)-(.+)$")
 REQUIRED_DIRS = [
@@ -21,7 +22,7 @@ REQUIRED_DIRS = [
     "03-结构化输入",
     "04-审核报告",
     "05-补件与复审",
-    "06-审批与归档",
+    "06-归档",
 ]
 WINDOWS_INVALID = re.compile(r'[<>:"/\\|?*：／＼｜？＊＜＞＂\x00-\x1f]')
 
@@ -147,36 +148,12 @@ def create_project(args: argparse.Namespace) -> dict[str, Any]:
         "initial_preservation_amount": float(amount),
         "current_preservation_amount": float(amount),
         "amount_currency": "CNY",
-        "current_status": "新收件",
-        "current_underwriting_conclusion": "",
-        "company_business_category": "",
-        "treaty_status": "",
+        "current_risk_conclusion": "",
         "created_at_utc": created_at,
         "source_files": copied,
         "naming_note": "目录名称保存首次收件口径；金额或名称变化时更新元数据，不自动重命名目录。",
     }
     write_json(project_dir / "case-meta.json", metadata)
-
-    tracking = {
-        "case_id": case_id,
-        "project_name": project_name,
-        "local_tracker_workbook": "../诉责险案件审核跟踪表.xlsx",
-        "local_tracker_sheet": "案件台账",
-        "sync_status": "未接入飞书",
-        "feishu_base_url": "",
-        "feishu_base_token": "",
-        "feishu_tables": {
-            "案件台账": {"table_id": "案件台账"},
-            "审核记录": {"table_id": "审核记录"},
-            "补件任务": {"table_id": "补件任务"},
-        },
-        "feishu_records": {"case": "", "reviews": {}, "supplements": {}},
-        "last_payload_path": "",
-        "last_payload_sha256": "",
-        "last_synced_at": "",
-        "last_sync_result": "",
-    }
-    write_json(project_dir / "tracking-record.json", tracking)
 
     index_text = f"""# 诉责险案件项目卡
 
@@ -187,7 +164,6 @@ def create_project(args: argparse.Namespace) -> dict[str, Any]:
 - 被申请人简称：{args.defendant or '待填写'}
 - 标准案由：{args.cause or '待判断'}
 - 首次请求保全金额：{amount}元
-- 当前状态：新收件
 
 ## 目录用途
 
@@ -196,12 +172,17 @@ def create_project(args: argparse.Namespace) -> dict[str, Any]:
 - `03-结构化输入`：案件JSON，使用v001、v002版本；
 - `04-审核报告`：结构化结果、MD、HTML和正式报告；
 - `05-补件与复审`：逐项补件、复审报告及版本差异；
-- `06-审批与归档`：最终签署、业务决定和归档清单。
+- `06-归档`：风险报告归档与资料清单。
 
-目录名记录首次收件口径。申请人名称、保全金额或结论变化时更新 `case-meta.json` 和案件台账，不覆盖历史文件。
+目录名记录首次收件口径。申请人名称或保全金额变化时更新 `case-meta.json`，审核结论变化时保留新的报告版本。
 """
     (project_dir / "project-index.md").write_text(index_text, encoding="utf-8")
-    return {"case_id": case_id, "project_name": project_name, "project_dir": str(project_dir), "copied_sources": copied}
+    return {
+        "case_id": case_id,
+        "project_name": project_name,
+        "project_dir": str(project_dir),
+        "copied_sources": copied,
+    }
 
 
 def validate_project(args: argparse.Namespace) -> dict[str, Any]:
@@ -209,7 +190,9 @@ def validate_project(args: argparse.Namespace) -> dict[str, Any]:
     errors: list[str] = []
     if not project_dir.is_dir():
         errors.append("项目目录不存在")
-    for name in ["case-meta.json", "project-index.md", "tracking-record.json", *REQUIRED_DIRS]:
+    for name in ["case-meta.json", "project-index.md", *REQUIRED_DIRS]:
+        if name == "06-归档" and (project_dir / "06-审批与归档").is_dir():
+            continue
         if not (project_dir / name).exists():
             errors.append(f"缺少：{name}")
     metadata: dict[str, Any] = {}
