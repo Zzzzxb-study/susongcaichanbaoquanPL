@@ -30,13 +30,18 @@ HIGH_SEVERITY_ASSETS = {
 }
 
 STATUTORY_PROHIBITED_SUBTYPES = {
+    "living_necessities": "被申请人及其所扶养和抚育家属生活必需物品和费用（法〔2024〕42号第15条）",
     "migrant_worker_wage_account": "农民工工资专用账户资金或工资保证金（法〔2024〕42号第15条）",
+    "deposit_reserve_account": "金融机构交存人民银行的存款准备金和备付金（法〔2024〕42号第15条）",
+    "trust_property_account": "信托财产人民币专用存款账户（法〔2024〕42号第15条）",
     "social_security_fund_account": "社会保险基金账户（法〔2024〕42号第15条）",
-    "deposit_reserve_account": "金融机构存款准备金或备付金（法〔2024〕42号第15条）",
-    "party_or_union_fund_account": "党费或工会经费账户（法〔2024〕42号第15条）",
-    "public_welfare_facility": "非营利教育医疗等公益设施（法〔2024〕42号第15条）",
-    "disaster_relief_fund": "救灾抢险扶贫等专项资金（法〔2024〕42号第15条）",
-    "treasury_fund": "财政预算拨款或国库资金（法〔2024〕42号第15条）",
+    "trading_or_lc_margin_account": "证券期货交易保证金或信用证、独立保函保证金（法〔2024〕42号第15条）",
+    "union_or_association_fund_account": "工会等社团组织专项经费（法〔2024〕42号第15条）",
+    "public_welfare_facility": "非营利教育、医疗、养老等公益设施（法〔2024〕42号第15条）",
+    "emergency_or_rescue_property": "防控、应急、救援等任务财产（法〔2024〕42号第15条）",
+    "party_or_union_fund_account": "工会等社团组织专项经费或相关法定限制账户",
+    "disaster_relief_fund": "防控应急救援或专项救济资金",
+    "treasury_fund": "法定限制保全的财政或国库资金",
 }
 
 SPECIAL_DISPUTES = {
@@ -136,6 +141,33 @@ REPORT_TOKEN_CN = {
     "co_owned": "共有",
     "third_party": "案外人所有",
     "uncertain": "权属不明",
+    "living_necessities": "生活必需物品和费用",
+    "trust_property_account": "信托财产人民币专用存款账户",
+    "trading_or_lc_margin_account": "交易或信用证独立保函保证金账户",
+    "union_or_association_fund_account": "工会等社团组织专项经费账户",
+    "emergency_or_rescue_property": "防控应急救援任务财产",
+    "ipo_or_listed": "上市或拟上市",
+    "financing_or_bidding": "融资或招投标关键期",
+    "single_account_dependent": "依赖单一账户经营",
+    "real_estate_developer": "房地产开发企业",
+    "not_found": "未发现",
+    "present": "已发现",
+    "pending_verification": "待核实",
+    "defendant_in_bankruptcy": "被申请人破产状态",
+    "guarantee_or_exclusion_period": "保证期间或除斥期间",
+    "existing_security_covers_claim": "既有担保覆盖状态",
+    "merits_grade": "基础案件定性评级",
+    "veto_screening": "否决情形核验",
+}
+
+VETO_ITEM_CN = {
+    "fraud_or_collusion": "虚假诉讼或恶意串通",
+    "forged_or_false_evidence": "关键证据伪造或重大不实披露",
+    "invalidated_or_expired_right": "权利基础已被生效否定或时效期间届满",
+    "defendant_in_bankruptcy": "被申请人已进入破产程序",
+    "unrelated_third_party_property": "错封无关案外人财产且未纠正",
+    "statutory_prohibited_property": "命中依法不得保全财产且未纠正",
+    "disguised_conduct_or_refused_mitigation": "伪装行为保全或无理拒绝换封解封",
 }
 
 LEGACY_DISPUTE_TO_CAUSE = {
@@ -642,6 +674,21 @@ def risk_reason_cn(reason: str) -> tuple[str, str]:
             "权利基础已被生效裁判或决定否定",
             "基础权利已被否定或同类诉请已生效败诉仍继续申请或维持保全，主观过错风险极高。",
         ),
+        (
+            ("破产",),
+            "被申请人已进入破产程序",
+            "依据企业破产法规定，人民法院受理破产申请后有关债务人财产的保全措施应当解除，继续申请保全存在明显程序冲突与错误风险。",
+        ),
+        (
+            ("保证期间", "除斥期间"),
+            "保证期间或除斥期间已明确届满",
+            "保证期间或除斥期间届满将导致对应担保责任或形成权丧失，以此为据申请财产保全过错风险极高。",
+        ),
+        (
+            ("否决情形已确认存在",),
+            "触发核验否决情形",
+            "核验确认存在重大否决事项，构成高概率错误保全风险。",
+        ),
     ]
     for keywords, title, basis in rules:
         if any(keyword in reason for keyword in keywords):
@@ -720,6 +767,8 @@ def build_chinese_report(
         excess_text = "否"
     else:
         excess_text = "待核实"
+    support_ratio_val = get_number(amount_scope.get("support_ratio"))
+    support_ratio_text = f"{support_ratio_val:.2%}" if support_ratio_val is not None else "待核实"
 
     stage_cn = {
         "litigation": "诉讼",
@@ -752,6 +801,7 @@ def build_chinese_report(
             "标准案由": report_text_cn(cause_assessment.get("standard_name")) or "待核实",
             "诉讼请求金额": amount_text_cn(claim_amount),
             "请求保全金额": amount_text_cn(requested_amount),
+            "证据支持比例": support_ratio_text,
             "疑似超额": excess_text,
             "程序阶段": stage_cn,
             "审核路径": route_cn,
@@ -878,8 +928,11 @@ def assess_wrongful_preservation_checks(
 
     excess_amount: float | None = None
     excess_ratio: float | None = None
+    support_ratio: float | None = None
     amount_status = "NOT_ASSESSED"
     if requested_amount is not None and net_supportable is not None:
+        if requested_amount > 0:
+            support_ratio = round(min(net_supportable / requested_amount, 1.0), 8)
         excess_amount = round(max(requested_amount - net_supportable, 0), 2)
         if excess_amount > 0:
             excess_ratio = (
@@ -1028,6 +1081,23 @@ def assess_wrongful_preservation_checks(
         if not channel.get("type"):
             add_unique(data_gaps, f"damage_channels[{index}]缺少type")
 
+    veto_screening = checks.get("veto_screening")
+    veto_summary: dict[str, str] = {}
+    if isinstance(veto_screening, dict):
+        for veto_key, veto_val in veto_screening.items():
+            status_str = str(veto_val or "").strip()
+            label = VETO_ITEM_CN.get(str(veto_key), report_text_cn(veto_key))
+            if status_str == "present":
+                veto_summary[label] = "已发现"
+                add_unique(hard_stops, f"否决情形已确认存在：{label}")
+            elif status_str == "pending_verification":
+                veto_summary[label] = "待核实"
+                add_unique(referrals, f"存在待核实的重大否决情形（{label}），核查完成前不得得出无重大风险结论")
+            elif status_str == "not_found":
+                veto_summary[label] = "未发现"
+            elif status_str:
+                add_unique(data_gaps, f"未知否决情形核验状态：{veto_key}")
+
     monitoring_actions = [
         "跟踪诉前保全后三十日起诉/仲裁期限",
         "跟踪撤诉、驳回、调减、和解、清偿及关键证据变化",
@@ -1042,15 +1112,17 @@ def assess_wrongful_preservation_checks(
             "status": amount_status,
             "net_supportable_amount": net_supportable,
             "requested_amount": requested_amount,
+            "support_ratio": support_ratio,
             "potential_excess_amount": excess_amount,
             "excess_ratio_of_requested_amount": excess_ratio,
             "is_potential_excess": excess_amount > 0 if excess_amount is not None else None,
             "correction_status": correction_status or None,
             "decision_effect": (
-                "仅提示是否疑似超额、超额金额及超额比例；"
+                "仅提示是否疑似超额、证据支持比例、超额金额及超额比例；"
                 "是否构成超范围保全须结合案情与证据判断"
             ),
         },
+        "veto_check_summary": veto_summary,
         "underlying_outcome": {
             "status": outcome_status or None,
             "decision_effect": "结果变化仅触发过错与保全范围复核，不自动认定保全错误",
@@ -1168,6 +1240,21 @@ def review(
         add_unique(hard_stops, "诉讼时效已明确届满且无中止、中断或重新确认依据")
     elif base.get("limitation") == "possibly_expired":
         add_unique(referrals, "诉讼时效可能届满，需重建完整时效链")
+    guarantee_period = str(base.get("guarantee_or_exclusion_period") or "")
+    if guarantee_period == "expired":
+        add_unique(hard_stops, "保证期间或除斥期间已明确届满，对应担保或撤销等权利基础已丧失")
+    elif guarantee_period == "possibly_expired":
+        add_unique(referrals, "保证期间或除斥期间可能届满，须核验担保合同及行权催告时间链")
+    if base.get("defendant_in_bankruptcy") is True:
+        add_unique(hard_stops, "被申请人已进入破产程序，依据企业破产法规定保全措施应当解除")
+    merits_grade = str(base.get("merits_grade") or "").upper()
+    if merits_grade == "D":
+        add_unique(referrals, "基础案件定性评级为薄弱档，缺乏核心书证或请求权基础存疑")
+        add_unique(conditions, "补充基础债权核心书证并重新核验请求权基础")
+    elif merits_grade == "C":
+        add_unique(referrals, "基础案件定性评级为争议较大档，关键事实依赖鉴定或法律定性不确定")
+    if base.get("anticipated_defenses_reviewed") is False:
+        add_unique(warnings, "尚未完成对被申请人最可能提出的二至三项核心抗辩的红队推演评估")
     if base.get("evidence_strength") == "weak":
         add_unique(referrals, "基础诉讼关键证据较弱")
     if base.get("prior_adverse_effective_ruling") is True:
@@ -1187,6 +1274,17 @@ def review(
         add_unique(hard_stops, "申请人无合理理由拒绝充分有效的换封或反担保")
     if preservation.get("necessity_evidence") in {"none", "weak"}:
         add_unique(conditions, "补充判决难以执行或其他损害的具体保全必要性证据")
+    if preservation.get("existing_security_covers_claim") is True:
+        add_unique(referrals, "已有查封、抵押物或其他有效担保可覆盖债权，追加或另行保全的必要性存疑")
+        add_unique(conditions, "说明已有查封或担保无法覆盖债权的具体原因，避免重复过度保全")
+    operating_sensitivity = preservation.get("defendant_operating_sensitivity")
+    if isinstance(operating_sensitivity, str) and operating_sensitivity.strip():
+        operating_sensitivity = [operating_sensitivity.strip()]
+    if isinstance(operating_sensitivity, list) and len(operating_sensitivity) > 0:
+        labels = [report_text_cn(item) for item in operating_sensitivity if str(item).strip()]
+        if labels:
+            add_unique(referrals, "被申请人处于高经营敏感状态（" + "、".join(labels[:5]) + "），错误保全易放大交易或融资损失")
+            add_unique(conditions, "结合被申请人经营敏感节点评估低损害替代财产或限额冻结方案")
 
     objects = preservation.get("objects") or []
     for index, obj in enumerate(objects, start=1):
@@ -1336,15 +1434,21 @@ def review(
     merits_assessment = {
         "dispute_type": base.get("type"),
         "claim_amount": claim_amount,
+        "merits_grade": merits_grade or None,
         "evidence_strength": base.get("evidence_strength"),
         "standing": base.get("standing"),
         "jurisdiction": base.get("jurisdiction"),
         "limitation": base.get("limitation"),
+        "guarantee_or_exclusion_period": guarantee_period or None,
+        "defendant_in_bankruptcy": base.get("defendant_in_bankruptcy"),
+        "anticipated_defenses": base.get("anticipated_defenses") or [],
         "adverse_facts_disclosed": base.get("adverse_facts_disclosed"),
     }
     preservation_assessment = {
         "requested_amount": requested_amount,
         "necessity_evidence": preservation.get("necessity_evidence"),
+        "existing_security_covers_claim": preservation.get("existing_security_covers_claim"),
+        "defendant_operating_sensitivity": operating_sensitivity if isinstance(operating_sensitivity, list) else [],
         "asset_indivisible": preservation.get("asset_indivisible"),
         "objects": objects,
         "disguised_conduct_preservation": preservation.get(

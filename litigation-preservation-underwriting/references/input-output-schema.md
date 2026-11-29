@@ -131,6 +131,10 @@
 - `standing`、`jurisdiction`、`limitation`；
 - 已偿还、抵销、和解、撤诉、反诉及不利事实；
 - 可选强化核验字段：
+  - `defendant_in_bankruptcy`（布尔）：被申请人是否已被法院受理破产程序（《企业破产法》第19条）；
+  - `guarantee_or_exclusion_period`（枚举：`in_time`、`possibly_expired`、`expired`）：保证期间（涉担保人）或除斥期间（涉撤销权/解除权）状态；
+  - `merits_grade`（枚举：`A`、`B`、`C`、`D`）：基础案件定性评级（A清楚 / B较清楚 / C争议大 / D薄弱）；
+  - `anticipated_defenses`（字符串数组）：红队推演的对方最可能提出的 2–3 项核心抗辩；
   - `prior_adverse_effective_ruling`（布尔）：基础权利是否已被生效裁判/仲裁/行政决定否定，或同类诉请已因时效/实体败诉被驳回；
   - `ip_validity_adverse`（布尔）：知识产权案件中专利权评价报告结论不利或已进入无效程序；
   - `counterclaim_offset_deducted`（布尔）：反诉或建工案件中是否已扣减本诉自身责任额/质量工期抵扣；
@@ -140,10 +144,12 @@
 
 - `requested_amount`：请求保全金额；
 - `necessity_evidence`：`strong`、`moderate`、`weak`、`unknown`；
+- `existing_security_covers_claim`（布尔，可选）：已有查封、抵押物或其他担保是否已覆盖债权；
+- `defendant_operating_sensitivity`（字符串数组，可选）：被申请人经营敏感状态，如 `ipo_or_listed`（上市或拟上市）、`financing_or_bidding`（融资或招投标关键期）、`single_account_dependent`（依赖单一账户经营）、`real_estate_developer`（房企）；
 - `estimated_duration_months`（数值，可选）：预计保全持续月数（达到 24 个月及以上提示长周期累积风险）；
 - `pretrial_urgency_documented`（布尔，可选）：诉前保全紧急性事实是否已充分说明；
 - `objects`：对象类型（支持 `bank_account`、`real_estate`、`presale_or_sold_real_estate`、`controlling_equity`、`listed_securities`、`perishable_goods`、`bulk_commodity`、`ship`、`intangible_asset`、`export_custom_goods` 等）、权属、估值、特殊账户、法定禁保属性；
-  - 可选细化字段：`account_subtype`（支持 `migrant_worker_wage_account`、`social_security_fund_account`、`deposit_reserve_account`、`party_or_union_fund_account`、`public_welfare_facility`、`disaster_relief_fund`、`treasury_fund` 等法〔2024〕42号禁保子类）、`limit_frozen_specified`（布尔，银行账户是否明确限额冻结）、`active_sale_or_financing_pending`（布尔，不动产是否存在在途销售/交割/融资节点）；
+  - 可选细化字段：`account_subtype`（支持 `migrant_worker_wage_account`、`social_security_fund_account`、`deposit_reserve_account`、`trust_property_account`、`trading_or_lc_margin_account`、`union_or_association_fund_account`、`public_welfare_facility`、`emergency_or_rescue_property`、`living_necessities` 等法〔2024〕42号第15条禁保子类）、`limit_frozen_specified`（布尔，银行账户是否明确限额冻结）、`active_sale_or_financing_pending`（布尔，不动产是否存在在途销售/交割/融资节点）；
 - 换封、替代担保、不可分物和行为保全特征。
 
 ### wrongful_preservation_checks
@@ -154,6 +160,7 @@
 - `object_identity`：对象权属、案外人和实际查封对象；
 - `release_mitigation`：解封触发、知悉、申请和迟延；
 - `conduct_and_disclosure`：虚假、隐瞒、串通；
+- `veto_screening`（对象，可选）：各否决项显式三态标注（`not_found` / `present` / `pending_verification`）；存在 `pending_verification` 时锁定不得得出“暂未发现重大风险”；
 - `damage_path_reviewed`：是否核查可能损害路径。
 
 ### decision_evidence

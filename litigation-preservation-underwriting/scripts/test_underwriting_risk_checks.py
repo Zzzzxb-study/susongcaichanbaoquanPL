@@ -217,6 +217,13 @@ class WrongfulPreservationRiskCheckTests(unittest.TestCase):
         self.assertTrue(any("依法不得保全" in item for item in refused["material_risk_signals"]))
         self.assertIsNone(re.search(r"[A-Za-z_]", json.dumps(refused["中文报告"], ensure_ascii=False)))
 
+        trust_case = copy.deepcopy(self.base_case)
+        trust_case["preservation"]["objects"][0]["account_subtype"] = "trust_property_account"
+        trust_case["preservation"]["objects"][0]["correction_status"] = "refused"
+        trust_res = self.review(trust_case)
+        self.assertEqual(trust_res["screening_result"], "HIGH_RISK")
+        self.assertIsNone(re.search(r"[A-Za-z_]", json.dumps(trust_res["中文报告"], ensure_ascii=False)))
+
     def test_prior_adverse_effective_ruling_triggers_high_risk(self) -> None:
         case = copy.deepcopy(self.base_case)
         case["base_dispute"]["prior_adverse_effective_ruling"] = True
@@ -285,6 +292,51 @@ class WrongfulPreservationRiskCheckTests(unittest.TestCase):
         self.assertTrue(any("尚未在保全金额中扣减" in item for item in result["referrals"]))
         self.assertTrue(any("依法可能免担保" in item for item in result["referrals"]))
         self.assertTrue(any("限额冻结" in item for item in result["mitigation_actions"]))
+        self.assertIsNone(re.search(r"[A-Za-z_]", json.dumps(result["中文报告"], ensure_ascii=False)))
+
+    def test_defendant_bankruptcy_and_guarantee_period_trigger_high_risk(self) -> None:
+        bankrupt = copy.deepcopy(self.base_case)
+        bankrupt["base_dispute"]["defendant_in_bankruptcy"] = True
+        res_bk = self.review(bankrupt)
+        self.assertEqual(res_bk["screening_result"], "HIGH_RISK")
+        self.assertTrue(any("破产程序" in item for item in res_bk["material_risk_signals"]))
+        self.assertEqual(res_bk["中文报告"]["重大风险"][0]["风险事项"], "被申请人已进入破产程序")
+        self.assertIsNone(re.search(r"[A-Za-z_]", json.dumps(res_bk["中文报告"], ensure_ascii=False)))
+
+        expired_guar = copy.deepcopy(self.base_case)
+        expired_guar["base_dispute"]["guarantee_or_exclusion_period"] = "expired"
+        res_g = self.review(expired_guar)
+        self.assertEqual(res_g["screening_result"], "HIGH_RISK")
+        self.assertTrue(any("保证期间或除斥期间" in item for item in res_g["material_risk_signals"]))
+
+    def test_existing_security_and_operating_sensitivity_and_merits_grade(self) -> None:
+        case = copy.deepcopy(self.base_case)
+        case["base_dispute"]["merits_grade"] = "C"
+        case["preservation"]["existing_security_covers_claim"] = True
+        case["preservation"]["defendant_operating_sensitivity"] = [
+            "ipo_or_listed",
+            "financing_or_bidding",
+        ]
+        result = self.review(case)
+        self.assertEqual(result["screening_result"], "SPECIALIST_REVIEW")
+        self.assertTrue(any("争议较大档" in item for item in result["referrals"]))
+        self.assertTrue(any("已有查封、抵押物" in item for item in result["referrals"]))
+        self.assertTrue(any("上市或拟上市" in item for item in result["referrals"]))
+        self.assertEqual(result["wrongful_preservation_risk_assessment"]["amount_scope"]["support_ratio"], 1.0)
+        self.assertEqual(result["中文报告"]["案件概要"]["证据支持比例"], "100.00%")
+        self.assertIsNone(re.search(r"[A-Za-z_]", json.dumps(result["中文报告"], ensure_ascii=False)))
+
+    def test_veto_screening_pending_verification_blocks_clear_conclusion(self) -> None:
+        case = copy.deepcopy(self.base_case)
+        case["wrongful_preservation_checks"]["veto_screening"] = {
+            "fraud_or_collusion": "not_found",
+            "defendant_in_bankruptcy": "pending_verification",
+        }
+        result = self.review(case)
+        self.assertEqual(result["screening_result"], "SPECIALIST_REVIEW")
+        self.assertTrue(any("待核实的重大否决情形" in item for item in result["referrals"]))
+        summary = result["wrongful_preservation_risk_assessment"]["veto_check_summary"]
+        self.assertEqual(summary["被申请人已进入破产程序"], "待核实")
         self.assertIsNone(re.search(r"[A-Za-z_]", json.dumps(result["中文报告"], ensure_ascii=False)))
 
 
