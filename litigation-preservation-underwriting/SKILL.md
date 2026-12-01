@@ -30,6 +30,8 @@ description: 分析诉讼财产保全责任保险的个案风险，适用于诉�
    - [案件项目管理](references/case-project-management.md)
 7. 需要辨析常见风险误判：
    - [个案风险常见误判](references/source-guideline-review.md)
+8. 生成、修改报告版式或排查排版问题：
+   - [审核报告输出格式规范](references/report-format-spec.md)
 
 ## 快速审核路径
 
@@ -166,6 +168,18 @@ python scripts/review_case.py "案件项目\03-结构化输入\case.json" `
 6. 证据索引和审核边界。
 
 PDF必须由同版本HTML生成并完成页数、文字可检索性和关键字段检查。PDF生成失败时保留Markdown与HTML，并明确标记失败，不得伪称已生成。
+
+版式、命名、章节骨架、标签语义、列宽预算、验收清单和已知缺陷库，一律以 [审核报告输出格式规范](references/report-format-spec.md) 为准。生成报告后必须跑自动校验，未通过不得交付：
+
+```powershell
+python scripts/check_report_format.py "{项目名称}-诉责险审核报告-v001.html" --case-meta case-meta.json
+```
+
+三条最容易踩的红线（详细约束见规范）：
+
+1. **标签不得溢出**：`.tag` 禁止 `nowrap`，固定列宽表格里会让标签爬出单元格压住右侧正文；状态列宽 ≥146px，标签文案 ≤9 个汉字。
+2. **编号列不断行**：`td.num` 用 `white-space: nowrap`，`F-001` 不得拆成 `F-` / `001`。
+3. **必须按 A4 打印宽度复核**：屏幕宽度正常不代表打印正常，需按规范第七节的「print 规则映射 + 无头截图」方法逐段查重叠、裁切与越界。
 
 ## 审核提速规则
 

@@ -51,7 +51,15 @@
     table { width: 100%; border-collapse: collapse; }
     th, td { padding: 11px 12px; border: 1px solid var(--line); vertical-align: top; text-align: left; }
     th { background: #f5f7fa; }
-    .tag { display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    /* 标签：任何布局下都不得 nowrap。固定列宽的表格里，nowrap 会让标签溢出单元格、
+       压住右侧正文（v002 报告曾出现该缺陷）。状态/结论列建议固定宽度 >= 146px，
+       标签文案控制在 9 个汉字以内；超长时宁可折行也不能溢出。 */
+    .tag { display: inline-block; max-width: 100%; box-sizing: border-box;
+      margin-right: 6px; padding: 1px 8px; border-radius: 8px; font-size: 12px;
+      font-weight: 700; white-space: normal; overflow-wrap: anywhere;
+      text-wrap: balance; vertical-align: top; }
+    td:has(.tag) { text-align: center; }
+    td.num { white-space: nowrap; }
     .deny { color: #fff; background: var(--decline); }
     .condition { color: #fff; background: var(--condition); }
     .notice { color: #fff; background: var(--notice); }
@@ -84,11 +92,15 @@
       table { break-inside: auto; table-layout: fixed; }
       th, td { padding: 6px 7px; overflow-wrap: anywhere; word-break: break-word; }
       a, code, .placeholder { overflow-wrap: anywhere; word-break: break-word; }
+      .tag { font-size: 10.5px; padding: 1px 5px; }
     }
   </style>
 </head>
 <body>
-  <!-- 将双花括号占位符替换为本次风险分析结果。 -->
+  <!-- 将双花括号占位符替换为本次风险分析结果。
+       版式、命名、章节骨架、标签语义与列宽预算见 references/report-format-spec.md；
+       本模板的 .tag / td.num 规则是硬约束，生成器不得覆盖为 nowrap。
+       渲染完成后必须运行 scripts/check_report_format.py 校验。 -->
   <main>
     <header>
       <h1>诉讼财产保全责任保险案件审核报告</h1>
