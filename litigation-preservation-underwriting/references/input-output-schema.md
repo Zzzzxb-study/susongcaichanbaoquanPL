@@ -150,6 +150,7 @@
 - `pretrial_urgency_documented`（布尔，可选）：诉前保全紧急性事实是否已充分说明；
 - `objects`：对象类型（支持 `bank_account`、`real_estate`、`presale_or_sold_real_estate`、`controlling_equity`、`listed_securities`、`perishable_goods`、`bulk_commodity`、`ship`、`intangible_asset`、`export_custom_goods` 等）、权属、估值、特殊账户、法定禁保属性；
   - 可选细化字段：`account_subtype`（支持 `migrant_worker_wage_account`、`social_security_fund_account`、`deposit_reserve_account`、`trust_property_account`、`trading_or_lc_margin_account`、`union_or_association_fund_account`、`public_welfare_facility`、`emergency_or_rescue_property`、`living_necessities` 等法〔2024〕42号第15条禁保子类）、`limit_frozen_specified`（布尔，银行账户是否明确限额冻结）、`active_sale_or_financing_pending`（布尔，不动产是否存在在途销售/交割/融资节点）；
+  - `subject_grade`（枚举：`A`、`B`、`C`、`D`，可选）：保全标的分级（A 低损优先引导 / B 敏感控损 / C 高严重度专项 / D 法定禁保或原则拒保，定义见审核逻辑第 9 节）。同案多标的分级不一致时，整体结论按最高级别定性：任一标的 `D` 级 → `screening_result` 取 `HIGH_RISK` 并绑定对应一票否决编号；任一标的 `C` 级 → 至少取 `SPECIALIST_REVIEW`；
 - 换封、替代担保、不可分物和行为保全特征。
 
 ### wrongful_preservation_checks
@@ -160,7 +161,7 @@
 - `object_identity`：对象权属、案外人和实际查封对象；
 - `release_mitigation`：解封触发、知悉、申请和迟延；
 - `conduct_and_disclosure`：虚假、隐瞒、串通；
-- `veto_screening`（对象，可选）：各否决项显式三态标注（`not_found` / `present` / `pending_verification`）；存在 `pending_verification` 时锁定不得得出“暂未发现重大风险”；
+- `veto_screening`（对象，可选）：各否决项显式三态标注（`not_found` / `present` / `pending_verification`）。至少覆盖 11 项一票否决红线（定义见审核逻辑 5.1.1）：`product_boundary_exit`（产品边界：解封担保/执行担保/纯行为保全/证据保全）、`fraud_or_collusion`（欺诈串通）、`statutory_prohibited_property`（禁保财产）、`unrelated_third_party_property`（案外人错封）、`right_invalidated_or_repeat`（权利基础已否定/同类败诉重复保全）、`limitation_expired`（时效届满）、`disguised_conduct_preservation`（伪装行为保全）、`gross_excess_refusal_to_reduce`（严重超额拒不缩减）、`disclosure_or_compliance_refusal`（拒绝披露/留痕）、`indiscriminate_account_freeze`（无差别冻结）、`standing_fatal_defect`（主体明显不适格）；存在 `pending_verification` 时锁定不得得出"暂未发现重大风险"；任一项 `present` 且无法消除 → `screening_result` 直接取 `HIGH_RISK`，不受资料完整性影响；
 - `damage_path_reviewed`：是否核查可能损害路径。
 
 ### decision_evidence
@@ -194,7 +195,7 @@
 - `legal_risk_level`：`LOW`、`MODERATE`、`HIGH` 或 `PENDING`；
 - `risk_analysis_complete`：是否已补齐关键证据并完成所需专项复核。
 
-`screening_result` 按优先级取 `PENDING_DOCUMENTS`、`HIGH_RISK`、`SPECIALIST_REVIEW`、`MITIGATION_NEEDED` 或 `NO_MATERIAL_RISK_IDENTIFIED`。各类风险发现、补件和缓释建议仍分别保留。
+`screening_result` 按优先级取 `OUT_OF_PRODUCT_SCOPE`（超出产品边界，退出，不进入风险分析）、`PENDING_DOCUMENTS`、`HIGH_RISK`、`SPECIALIST_REVIEW`、`MITIGATION_NEEDED` 或 `NO_MATERIAL_RISK_IDENTIFIED`。各类风险发现、补件和缓释建议仍分别保留。
 
 ## 6. 超额保全输出
 
@@ -214,6 +215,7 @@
 
 `中文报告.核心结论` 只能是：
 
+- `超出产品边界，退出本产品路径`
 - `证据不足，待补件`
 - `存在重大风险`
 - `需专项复核`

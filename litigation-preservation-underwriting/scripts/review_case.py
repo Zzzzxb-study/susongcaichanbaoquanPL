@@ -76,6 +76,7 @@ RELEASE_TRIGGER_EVENTS = {
 }
 
 REPORT_CONCLUSION_CN = {
+    "OUT_OF_PRODUCT_SCOPE": "超出产品边界，退出本产品路径",
     "PENDING_DOCUMENTS": "证据不足，待补件",
     "HIGH_RISK": "存在重大风险",
     "SPECIALIST_REVIEW": "需专项复核",
@@ -161,6 +162,7 @@ REPORT_TOKEN_CN = {
 }
 
 VETO_ITEM_CN = {
+    "product_boundary_exit": "超出产品边界（解封担保/执行担保/纯行为保全/证据保全）",
     "fraud_or_collusion": "虚假诉讼或恶意串通",
     "forged_or_false_evidence": "关键证据伪造或重大不实披露",
     "invalidated_or_expired_right": "权利基础已被生效否定或时效期间届满",
@@ -168,6 +170,13 @@ VETO_ITEM_CN = {
     "unrelated_third_party_property": "错封无关案外人财产且未纠正",
     "statutory_prohibited_property": "命中依法不得保全财产且未纠正",
     "disguised_conduct_or_refused_mitigation": "伪装行为保全或无理拒绝换封解封",
+    "right_invalidated_or_repeat": "权利基础已被否定或同类败诉重复保全",
+    "limitation_expired": "诉讼时效已届满且无中止中断依据",
+    "disguised_conduct_preservation": "伪装行为保全",
+    "gross_excess_refusal_to_reduce": "明知严重超额且拒不缩减",
+    "disclosure_or_compliance_refusal": "拒绝披露重大不利事实或拒绝合规留痕",
+    "indiscriminate_account_freeze": "无差别冻结全部银行账户",
+    "standing_fatal_defect": "主体明显不适格且无可补正方案",
 }
 
 LEGACY_DISPUTE_TO_CAUSE = {
@@ -714,7 +723,10 @@ def build_chinese_report(
 ) -> dict[str, Any]:
     """Build the only object permitted to feed the human-readable report."""
     conclusion = REPORT_CONCLUSION_CN[result]
-    if result == "HIGH_RISK":
+    if result == "OUT_OF_PRODUCT_SCOPE":
+        conclusion_reason = "本案件属于解封担保、执行担保、纯行为保全担保或证据保全担保，超出诉讼财产保全责任保险承保范畴。"
+        handling = "退出本产品路径，不按诉责险出具风险结论；确有业务需求的转保证保险或专项担保产品另行审批。"
+    elif result == "HIGH_RISK":
         conclusion_reason = f"现有输入显示{len(hard_stops)}项重大风险，具体依据见风险清单。"
         handling = "复核重大风险的原件依据，并核实能否纠正及已产生的损害。"
     elif result == "PENDING_DOCUMENTS":
@@ -1402,7 +1414,23 @@ def review(
             "存在重大风险线索但缺少decision_evidence证据锚点，须补充来源文件、页码或段落",
         )
 
-    if data_gaps:
+    veto_screening_map = (
+        case.get("wrongful_preservation_checks", {}).get("veto_screening", {})
+        if isinstance(case.get("wrongful_preservation_checks"), dict)
+        else {}
+    )
+    if not isinstance(veto_screening_map, dict):
+        veto_screening_map = {}
+    product_boundary_exit = veto_screening_map.get("product_boundary_exit") == "present"
+    confirmed_veto_present = any(
+        value == "present" for value in veto_screening_map.values()
+    )
+
+    if product_boundary_exit:
+        result = "OUT_OF_PRODUCT_SCOPE"
+    elif confirmed_veto_present:
+        result = "HIGH_RISK"
+    elif data_gaps:
         result = "PENDING_DOCUMENTS"
     elif hard_stops:
         result = "HIGH_RISK"
